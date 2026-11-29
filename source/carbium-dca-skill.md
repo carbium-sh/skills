@@ -173,7 +173,7 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `inputMint`, `outputMint` | yes | Mints of the token you spend and the token you buy |
 | `amount` | yes | One buy, in input base units, above 0 |
 | `slippageBps` | no | Default 50, at most 300 |
-| `owner` | no | The wallet that will own the DCA: the limits answered are that wallet's |
+| `owner` | no | The wallet that will own the DCA: the limits and the `cost` answered are that wallet's |
 
 | Answer | Meaning |
 |---|---|
@@ -183,6 +183,7 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `inDecimals`, `outDecimals` | Read from the two mint accounts |
 | `valueUsdc` | What `amount` is worth, in USDC base units |
 | `limits` | `minAmountPerCycle` (the smallest buy in input base units at this amount's price, null when the amount is worth 0 USDC), `minValueUsdc`, `minIntervalSecs`, `maxCycles` and `maxActive` ([Schedule limits](#schedule-limits)) |
+| `cost` | With `owner` and an input other than SOL, in lamports: `requiredLamports`, what the wallet must hold to open this pair, and `heldLamports`, what it holds. Left out when it cannot be read just now |
 
 ## Open a DCA
 
@@ -664,7 +665,7 @@ A refusal is `{"ok": false, "err": "<code>", "detail": "<text>"}`: treat an answ
 | `already_sent` | 409 | Another signed version of this build already went out; `signature` names it | Confirm that signature or read the position; build again only if it did not land before its blockhash expired |
 | `bad_transaction`, `bad_signature` | 400 | Not a transaction, or not signed by the owner alone | Send the built transaction, signed with the owner's key |
 | `send_refused`, `program_error` | 422 | The chain refused it; `detail` says why | Read `detail`, rebuild |
-| `door_busy` | 503 | The service is at its share of chain reads, quotes or sends this second | Retry in a second; it carries no `Retry-After` |
+| `door_busy` | 503 | The service is at its share of chain reads, quotes or sends this second, or the network refused a send | Wait the seconds in its `Retry-After` header, then retry |
 | `rpc_unavailable` | 502 | The network did not answer right now | Ask again; send the same signed transaction again |
 | `quote_unavailable` | 502 | No price right now | Retry shortly |
 | `swap_tag_not_applied` | 502 | Buys cannot run right now, so nothing is built | Retry later |

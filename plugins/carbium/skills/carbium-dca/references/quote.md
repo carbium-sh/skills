@@ -21,7 +21,7 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `inputMint`, `outputMint` | yes | Mints of the token you spend and the token you buy |
 | `amount` | yes | One buy, in input base units, above 0 |
 | `slippageBps` | no | Default 50, at most 300 |
-| `owner` | no | The wallet that will own the DCA: the limits answered are that wallet's |
+| `owner` | no | The wallet that will own the DCA: the limits and the `cost` answered are that wallet's |
 
 | Answer | Meaning |
 |---|---|
@@ -31,4 +31,5 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `inDecimals`, `outDecimals` | Read from the two mint accounts |
 | `valueUsdc` | What `amount` is worth, in USDC base units |
 | `limits` | `minAmountPerCycle` (the smallest buy in input base units at this amount's price, null when the amount is worth 0 USDC), `minValueUsdc`, `minIntervalSecs`, `maxCycles` and `maxActive` ([Schedule limits](#schedule-limits)) |
+| `cost` | With `owner` and an input other than SOL, in lamports: `requiredLamports`, what the wallet must hold to open this pair, and `heldLamports`, what it holds. Left out when it cannot be read just now |
 

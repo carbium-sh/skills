@@ -55,7 +55,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | `PATCH /v1/keys/{id}/scope` | {scope}: the whole new list of planes (rpc, ws, grpc, quote, das), at least one; a plane left out is removed | {key_id, scope}; the doors follow within a second |
 | `PATCH /v1/keys/{id}/caps` | {per_method_caps}: the whole new list of {method_class, rps_ceiling (0 or left out: no ceiling), allow (true when left out)}; [] clears every cap. method_class is o1_cached, bounded_read, bounded_slot, write_send, compute, bounded_disk, range, scan, gpa or das (the 10 DAS methods together) | the stored list; the doors follow at once |
 | `PATCH /v1/keys/{id}/allowlist` | {ip_allow}: the whole new list of IPv4 or IPv6 addresses and CIDRs, 16 at most; [] admits any address | {key_id, ip_allow}; a call from any other address is 403 at the door |
-| `PATCH /v1/keys/{id}/limits` | {max_connections, max_inflight}: 0 to 10,000 each; 0 or left out is the plan's own number, and both are replaced together | {max_connections, max_inflight}; the WebSocket and stream doors follow within 5 minutes |
+| `PATCH /v1/keys/{id}/limits` | {max_connections, max_inflight}: 0 to 10,000 each; 0 or left out is the plan's own number, and both are replaced together | {max_connections, max_inflight}; stored on the key, not enforced: the doors apply the account's plan caps |
 
 **webhooks · webhooks:read**
 
