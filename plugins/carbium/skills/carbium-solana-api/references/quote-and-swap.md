@@ -17,8 +17,8 @@ Contents, with the line each part starts on in this file:
 - `prices`: line 282
 - `health`: line 293
 - Quote plans and what counts: line 297
-- Complete recipe: quote, build, sign with your own wallet, send, confirm (Node 18+, `npm i @solana/web3.js`): line 312
-- Agent checklist (quote plane): line 451
+- Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`): line 312
+- Agent checklist (quote plane): line 459
 
 The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`. `POST /quote` is not an endpoint, so put the method name in the JSON body. Use `quote` and `swap` for every quote and transaction. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
 
@@ -188,7 +188,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | `pair_unknown` | No pool is known for this pair (`direct_why:"no_body"` is the common form). | Check the mints and try another pair. Retry no faster than every 30 s. |
 | `no_candidate`, `hub_refused`, `hub_none_fits`, `hub_leg_too_wide`, `partner_no_liquidity`, `via_sol_unchained` | No path at this size right now. | Try a smaller `amount_in` once. Otherwise retry no faster than every 30 s, or stop. |
 | `first_hop_unfilled`, `tail_unfilled`, `curve_room_exceeded` | The route cannot fill this amount (`curve_room_exceeded`: the amount is more than the bonding curve has left before it completes). With SOL in, the engine has already asked again at half the amount, down to 1/64, and serves any part that fills as a `partial` quote, so there `first_hop_unfilled` means no part filled, or the part that filled spends less SOL than the transaction's fee. | With SOL in, quote under 1/64 of this `amount_in` or stop for this pair. Otherwise quote a smaller `amount_in`. |
-| `transaction_too_large`, `legs_over_cap`, `trace_too_long` | The route does not fit in one transaction. `direct_why`, if sent, says why the direct route was not served. | Quote a smaller `amount_in`, or pin fewer families with `dex`. For `transaction_too_large`, also try `txVersion: 1`. |
+| `transaction_too_large`, `legs_over_cap`, `trace_too_long` | The route does not fit in one transaction. `direct_why`, if sent, says why the direct route was not served. | Quote a smaller `amount_in`, or pin fewer families with `dex`. For `transaction_too_large`, `txVersion: 1` builds it, but the swap check in `@carbium/sdk` refuses a v1 build. |
 | `pool_dead` | The route needs a pool that is held out for 30 s after a failed build. | Retry after 30 s, or try another pair. |
 | `no_route_in_pinned_dex` | No one-hop route from `src_mint` to `dst_mint` in the families you pinned; a pin never falls back to another venue. | Drop the pin, or pin other families. |
 | `dust_gate` | Every pool for this token holds under 0.001 SOL on its SOL side; a route into this token would drain it. `direct_why` names the pool and its reserve (`pool <address> sol_reserve <n> lamports`). | Stop for this token; check again after minutes, not seconds. |
@@ -229,7 +229,7 @@ The wallet needs: the input amount (if the input is SOL), the 5,000-lamport sign
 
 ### Signing, sending and confirming
 
-1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only. Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
+1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` return no reason; the check reads v0 builds only, so it refuses a `txVersion: 1` build, and takes `integrator: { account, bps }` when you asked a fee: it checks the bps, not the account the fee is paid into). Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
 2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 20 credits. Without `skipPreflight:true` the call is priced as a preflight send (70 cells) and runs slower.
 3. Confirm by polling `getSignatureStatuses([[sig]])` until `confirmationStatus` is `confirmed` or `finalized`, or until `err` is non-null. Alternatively, subscribe with `signatureSubscribe` over WSS (one notification, then the subscription closes). For full detail, call `getTransaction(sig, {"encoding":"base64","maxSupportedTransactionVersion":1,"commitment":"confirmed"})`.
 4. Expiry: while you are not confirmed, read `getBlockHeight({commitment:"confirmed"})`. Once it is above `lastValidBlockHeight`, make one last status check with `searchTransactionHistory:true`. If the transaction still has not landed, it never will. **Quote again**; do not re-sign the old message.
@@ -307,15 +307,16 @@ Each `quote`, `swap` and `prices` call is one quote (60 cells) against the accou
 
 - Concurrency: at most **8 quote-plane calls in flight per key** and 32 node-wide. Beyond that a call waits up to 3 s for a slot, then gets 429.
 - Free quote plan: the three free budgets in the 429 rows of `quote`: errors also apply; a paid quote plan has none.
-- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls are ordinary RPC and spend credits and RPC rate.
+- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (55 credits, one in flight per key), are ordinary RPC and spend credits and RPC rate.
 
-### Complete recipe: quote, build, sign with your own wallet, send, confirm (Node 18+, `npm i @solana/web3.js`)
+### Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
 
 Pass `dryRun: true` to sign and simulate (`simulateTransaction` with `sigVerify:true`) instead of sending. Leave `cuPrice` unset for the default priority price; set it to pay your own.
 
 ```js
 // carbium-swap.mjs
 import { VersionedTransaction } from "@solana/web3.js";
+import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
 const DOOR = "https://services.carbium.sh";
 const KEY = process.env.CARBIUM_KEY; // the FULL raw key, never the short c_serv_ prefix the dashboard lists
@@ -391,6 +392,10 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
       throw e; // -32098 gate (see e.data), -32099, -32602, or 503s that outlived retries
     }
 
+    const check = { user: wallet.publicKey.toBase58(), quote: q };
+    const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // this door built the swap: to guard against the door itself too, simulate on an RPC another party runs (the same party could lie in both)
+    const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
+    if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
     tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer
     const wire = Buffer.from(tx.serialize()).toString("base64");
@@ -432,15 +437,18 @@ try {
 }
 ```
 
-`@solana/kit` variant of the signing step (`npm i @solana/kit`):
+`@solana/kit` variant of the signing step (`npm i @solana/kit @carbium/sdk`):
 ```js
 import {
   getBase64Encoder, getTransactionDecoder, signTransaction,
   getBase64EncodedWireTransaction, getSignatureFromTransaction,
 } from "@solana/kit";
+import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
-// keyPair: CryptoKeyPair for user_pubkey, e.g. await createKeyPairFromBytes(secret64)
-export async function signSwap(b64, keyPair) {
+// keyPair: CryptoKeyPair for user_pubkey, e.g. await createKeyPairFromBytes(secret64); check: { user: its address, quote: q }; rpc: the recipe's { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) } or the same over another RPC you trust, not kit's createSolanaRpc (its calls need .send() and answer balances as bigint, which the check does not read)
+export async function signSwap(b64, keyPair, check, rpc) {
+  const why = [...swapRefusals(b64, check), ...(await swapBalanceRefusals(rpc, b64, check))];
+  if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
   const tx = getTransactionDecoder().decode(getBase64Encoder().encode(b64));
   const signed = await signTransaction([keyPair], tx);
   return { wire: getBase64EncodedWireTransaction(signed), sig: getSignatureFromTransaction(signed) };
@@ -454,6 +462,7 @@ export async function signSwap(b64, keyPair) {
 - [ ] One quote-plane call per HTTP request; no batches.
 - [ ] Amounts are decimal strings in base units, handled with BigInt.
 - [ ] Call `swap` within 30 s of `quote`. On `-32095`, quote again.
+- [ ] Check the transaction before signing: `swapRefusals` and `swapBalanceRefusals` return no reason.
 - [ ] Sign only as `user_pubkey`; never modify the message.
 - [ ] Send with `skipPreflight:true`, confirm with `getSignatureStatuses`, and quote again after `lastValidBlockHeight` passes.
 - [ ] Treat `platformFee` and any `integratorFee` as already netted in `destAmountOut` / `minAmountOut`; do not subtract them again.

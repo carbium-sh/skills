@@ -68,7 +68,7 @@ Backoff means: wait the larger of the server's hint (`retry-after-ms`, else `Ret
 | 400 / -32095, -32074; 200 / -32081, -32082, -32083, -32096; 200 / -32093 | swap | Quote again | Get a new `quote`, then `swap`. | 3 rounds. |
 | 200 / -32098 | swap | No | The wallet must hold `gate_min` of `gate_mint`. | Immediately. |
 | 200 / -32099 | swap | No | Stop for this token. | Immediately. |
-| On-chain `Custom:6004` (under the slippage floor) | after send | Quote again | `quote`, `swap`, sign, send again. | 3 rounds. |
+| On-chain `Custom:6004` (under the slippage floor) | after send | Quote again | `quote`, `swap`, check, sign, send again. | 3 rounds. |
 | On-chain, any other `Custom` code | after send | No | It is the venue's own error (see [Signing, sending and confirming](https://carbium.sh/skill/quote.md)). | Immediately. |
 | Blockhash expired (block height > `lastValidBlockHeight`, not landed) | after send | Quote again | Never re-sign the old message. | 3 rounds. |
 | WS close 1013 `slow_consumer` / `delivery_overload_retry` | WS | Yes | Reconnect with backoff, read faster, subscribe to less. | Back off further after 3 closes in a row. |

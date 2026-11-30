@@ -3,16 +3,16 @@
 Contents, with the line each part starts on in this file:
 
 - Agents: onboard yourself with only a Solana keypair: line 27
-- Sign in: line 209
-- Starter key and free credits: line 217
-- Keys: line 223
-- IP allowlist: line 240
-- Per-method caps: line 251
-- Plans and prices: line 270
-- Paying by card or in USDC or USDT: line 287
-- Renewals, low balance and invoices: line 301
-- Cancel a renewal: line 315
-- Delete the account: line 325
+- Sign in: line 259
+- Starter key and free credits: line 267
+- Keys: line 273
+- IP allowlist: line 290
+- Per-method caps: line 301
+- Plans and prices: line 320
+- Paying by card or in USDC or USDT: line 337
+- Renewals, low balance and invoices: line 351
+- Cancel a renewal: line 365
+- Delete the account: line 375
 
 You manage accounts, keys and payments on the dashboard at `https://carbium.sh`, whose keys work on `services.carbium.sh`. A person signs in there and uses KEYS, MODULES and ACCOUNT. Every call below is that dashboard's own API on `https://carbium.sh`, and an agent can make them all with only a Solana keypair (Agents, below). They take the dashboard session (`Authorization: Bearer <session token>`) or, for the calls listed under Account API keys, an account API key (`Authorization: Bearer c_acct_...`). A service key (`c_serv_...`) is refused. Send each JSON body with `Content-Type: application/json`: without it the call answers 415 with the plain-text body `` Expected request with `Content-Type: application/json` ``, not the error JSON below. A call with no body, such as `POST /v1/keys/{id}/secret`, needs no header. Errors come back as `{"error": "<code>", "message": "<text>"}`:
 
@@ -32,7 +32,7 @@ A free key, on `https://carbium.sh`:
 
 1. `GET /v1/signup/challenge` needs no session and answers `{"challenge": "<string>", "difficulty": 18}`. Use the `difficulty` it gives; do not hard-code it. A challenge is good for 300 seconds and opens one account at most: fetch a new one for each try.
 2. Find a whole number `nonce` (0 to 2^64-1) for which BLAKE3 over the challenge's UTF-8 bytes followed by `nonce` as 8 little-endian bytes starts with at least `difficulty` zero bits, counted from the highest bit of the first byte. At 18 bits that takes about 262,000 hashes on average.
-3. `POST /v1/auth/wallet` with `{"step": "challenge", "wallet": "<your base58 public key>"}` answers `{"nonce_token": "…", "message": "…"}`. The message is `carbium.sh wants you to sign in with your Solana account:`, your public key on the next line, a blank line, `I accept the Carbium Terms, version <version>: <terms URL>`, a blank line, then `Nonce: <32 hex characters>`, joined by `\n`. Sign it exactly as returned. Signing it accepts that Terms version, and the account records it; a wallet sign-in sends no `terms_version`. The `nonce_token` is good for 600 seconds and signs in once.
+3. `POST /v1/auth/wallet` with `{"step": "challenge", "wallet": "<your base58 public key>"}` answers `{"nonce_token": "…", "message": "…"}`. The message is `carbium.sh wants you to sign in with your Solana account:`, your public key on the next line, a blank line, `I accept the Carbium Terms, version <version>: <terms URL>`, a blank line, then `Nonce: <32 hex characters>`, joined by `\n`. Sign it exactly as returned, and only when its first line names the dashboard you called and its second line is your own public key; refuse any other message. Signing it accepts that Terms version, and the account records it; a wallet sign-in sends no `terms_version`. The `nonce_token` is good for 600 seconds and signs in once.
 4. Sign the message's UTF-8 bytes with the wallet's ed25519 key, and send the 64-byte signature in base58, or in standard base64 with its padding: `POST /v1/auth/wallet` with `{"step": "verify", "wallet": "<the same key>", "nonce_token": "…", "signature": "…", "pow": {"challenge": "<the challenge string>", "nonce": <number>}}`, with `nonce` a JSON number, not a string. It answers `{"session_token": "…", "account": {"account_id": <n>, "email": null, "wallet": "<key>", "status": "active", "created_at": "YYYY-MM-DD", "tier": "free"}}`. The session lasts 30 days.
    - A first sign-in without `pow` answers 400 `proof of work required`: send the same `nonce_token` and `signature` again with a `pow`. A wallet that already has an account is never asked for one.
    - 401: a wrong, expired or used `nonce_token`, or a bad signature. 400 `invalid proof of work`. 400 `terms acceptance required`: the Terms changed after your challenge, so start again.
@@ -44,7 +44,7 @@ A plan, paid in USDC or USDT on Solana, on `https://carbium.sh` only: a dashboar
 
 1. `GET /v1/plans` (public) lists each plan's `tier` (or, under `quote[]`, `plan`), `amount_minor` (US cents a month), `sellable` and `credit_grant`. Buy only an entry with `sellable: true`.
 2. `POST /v1/billing/crypto-intent` with `{"tier": "dev"}` (or `buss`, `pro`), or `{"plan": "starter"}` (or `pro`, `elite`) for a Quote plan, plus `months` (1 to 12, default 1), `mint` and `payer` (your base58 wallet). The mints are USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` and USDT `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`, both 6 decimals (USDC when `mint` is absent); SOL itself is not taken as payment. The answer carries `intent_id`, `status` `open`, `amount_minor` (US cents for all the `months`: the monthly price × `months`), `amount` in base units (`amount_minor` × 10,000), `expiry` (30 minutes after the intent opened; a transfer that lands after it is refused), `reference` and `tx`.
-3. `tx` is an unsigned v0 transaction in base64: your `payer` wallet is its fee payer and only signer. Sign it at once (its blockhash is fresh) and send it with preflight on, through any Solana RPC: an account with no credits yet cannot send it through `services.carbium.sh`. Keep at least 0.003 SOL in the wallet for the fee, its rent-exempt minimum and, if missing, the recipient's token account. Your token account for `mint` must already hold the amount: `payer_balance`, and `sim_error` when the transaction would fail, say so before you sign.
+3. `tx` is an unsigned v0 transaction in base64: your `payer` wallet is its fee payer and only signer. Check it before you sign it, as the script below does: refuse it unless it is a v0 transaction with no address lookup table, your wallet its only signer, and only these instructions: one Token `TransferChecked` of exactly the plan's price (its `amount_minor` from `GET /v1/plans` × `months` × 10,000, never the answer's `amount` or `amount_minor`) from your token account for the `mint` you sent to the token account of Carbium's wallet `Carb9Zbih3FQQLkRoSrDnf3it3ynmS5ihLDD1PHmU39R`, with `reference` as its fifth account; an idempotent create of that token account; and a compute-unit limit and price worth at most 0.0001 SOL. Take Carbium's wallet from this guide, never from the answer's `recipient`. Then sign it at once (its blockhash is fresh) and send it with preflight on, through any Solana RPC: an account with no credits yet cannot send it through `services.carbium.sh`. Keep at least 0.003 SOL in the wallet for the fee, its rent-exempt minimum and, if missing, the recipient's token account. Your token account for `mint` must already hold the amount: `payer_balance`, and `sim_error` when the transaction would fail, say so before you sign.
 4. Poll `GET /v1/billing/crypto-intent/{intent_id}` every few seconds. `status` is `open` (waiting), `paid` (applied), `held` (received but not applied, for example on a suspended account) or `expired` (nothing paid by `expiry`). `refused` lists any other transfer found under the reference, with its reason.
 5. Once `paid`, the plan is applied: `GET /v1/account` shows the `tier` and `term`, `GET /v1/balance` the added credits, and `GET /v1/keys` every live key on the new tier. A Quote plan leaves the tier, the credits and the keys' tier as they were: `GET /v1/modules` shows the `quote` entry `enabled: true` with the `plan` you bought and its `period_end`. If the account did not hold the module before, every active key also gains `quote` in its `scope`; an upgrade or a renewal adds it to no key (add it with `PATCH /v1/keys/{id}/scope`).
    - Once you have sent the payment, never POST again for that plan: poll. A POST that answers 409 `a payment for this intent is on its way; it is applied once it lands` means the same.
@@ -62,14 +62,15 @@ The whole sequence in one file, in TypeScript on `@solana/kit`. Node 22.18 or la
 
 ```ts
 // Onboard to Carbium with only a Solana keypair, no browser and no inbox: a free account, its key, the free Quote plan, a first call
-// and a first quote; then, if you ask for one, a paid plan paid in USDC or USDT from the same wallet (carbium.sh only).
+// and a first quote; then, if you ask for one, a paid plan paid in USDC from the same wallet (carbium.sh only).
 //   npm i @solana/kit@8.6.0 @noble/hashes@2.4.0
 //   KEYPAIR=~/agent.json node onboard.ts            free account, key and Quote plan (Node 22.18+ runs TypeScript as is)
 //   KEYPAIR=~/agent.json PLAN=starter node onboard.ts    and the Quote API Starter plan (or TIER=dev for an RPC tier)
 //   KEYPAIR=~/agent.json ACCOUNT_KEY=read node onboard.ts  and an account API key for your automation (read or full), saved to ./carbium-account-key
 import {
-  createKeyPairSignerFromBytes, generateKeyPairSigner, getBase58Decoder, getBase64EncodedWireTransaction, getBase64Encoder,
-  getTransactionDecoder, signBytes, signTransaction,
+  address, createKeyPairSignerFromBytes, generateKeyPairSigner, getAddressEncoder, getBase58Decoder, getBase64EncodedWireTransaction,
+  getBase64Encoder, getCompiledTransactionMessageDecoder, getProgramDerivedAddress, getTransactionDecoder, signBytes, signTransaction,
+  type Address,
 } from "@solana/kit";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -130,6 +131,41 @@ function solve(challenge: string, difficulty: number): number {
   }
 }
 
+// Carbium's receiving wallet and the mint a plan is paid in: a plan is paid to that wallet's USDC account and to nothing else.
+// Both are pinned here, never read from an answer.
+const CARBIUM_WALLET = address("Carb9Zbih3FQQLkRoSrDnf3it3ynmS5ihLDD1PHmU39R"), USDC = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+
+// The reasons not to sign a plan payment; sign it only when there are none. It must be a v0 transaction with every account in it
+// (no lookup table), your wallet its fee payer and only signer, and nothing but: one TransferChecked of exactly `amount` USDC from
+// your token account to Carbium's, carrying the intent's reference; an idempotent create of Carbium's token account; a compute-unit
+// limit and price worth at most 0.0001 SOL.
+async function refusals(tx: Parameters<typeof signTransaction>[1], wallet: Address, amount: bigint, reference: Address): Promise<string[]> {
+  const TOKEN = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"), ATA = address("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+  const BUDGET = address("ComputeBudget111111111111111111111111111111");
+  const ata = async (owner: Address) =>
+    (await getProgramDerivedAddress({ programAddress: ATA, seeds: [owner, TOKEN, USDC].map((a) => getAddressEncoder().encode(a)) }))[0];
+  const [from, to] = [await ata(wallet), await ata(CARBIUM_WALLET)];
+  const [m, end] = getCompiledTransactionMessageDecoder().read(tx.messageBytes, 0);
+  if (m.version !== 0) return [`a message of version ${m.version}`];
+  const why: string[] = [];
+  if (end !== tx.messageBytes.length || m.addressTableLookups?.length) why.push("accounts the check cannot see");
+  if (m.header.numSignerAccounts !== 1 || m.staticAccounts[0] !== wallet) why.push("another signer or fee payer");
+  let limit = 1_400_000n, price = 0n, paid = 0;
+  for (const ix of m.instructions) {
+    const program = m.staticAccounts[ix.programAddressIndex], accounts = (ix.accountIndices ?? []).map((i) => m.staticAccounts[i]).join();
+    const d = ix.data ?? new Uint8Array(), v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    if (program === BUDGET && !accounts && d.length === 5 && d[0] === 2) limit = BigInt(v.getUint32(1, true));
+    else if (program === BUDGET && !accounts && d.length === 9 && d[0] === 3) price = v.getBigUint64(1, true);
+    else if (program === ATA && d.length === 1 && d[0] === 1 && accounts === [wallet, to, CARBIUM_WALLET, USDC, "11111111111111111111111111111111", TOKEN].join()) continue;
+    else if (program === TOKEN && d.length === 10 && d[0] === 12 && v.getBigUint64(1, true) === amount && d[9] === 6
+      && accounts === [from, USDC, to, wallet, reference].join()) paid++;
+    else why.push(`an instruction a payment does not need (program ${program})`);
+  }
+  if (paid !== 1) why.push(`${paid} payments of the plan's price to Carbium, where there must be one`);
+  if (limit * price > 100_000_000_000n) why.push("a priority fee over 0.0001 SOL");
+  return why;
+}
+
 // The agent's keypair: a solana-keygen JSON file (64 bytes), or a new one for a trial.
 const signer = process.env.KEYPAIR
   ? await createKeyPairSignerFromBytes(new Uint8Array(JSON.parse(readFileSync(process.env.KEYPAIR, "utf8"))))
@@ -142,6 +178,8 @@ const nonce = solve(challenge, difficulty);
 
 // 2. The sign-in message. It names the Carbium Terms and their version: signing it is your acceptance of them.
 const { nonce_token, message } = await call("/v1/auth/wallet", { body: { step: "challenge", wallet } });
+// Sign only a sign-in message for this wallet that names the dashboard you called, never other bytes an answer could carry.
+if (!message.startsWith(`${new URL(DASH).hostname} wants you to sign in with your Solana account:\n${wallet}\n\n`)) throw new Error("not signed: an unexpected sign-in message");
 const signature = getBase58Decoder().decode(await signBytes(signer.keyPair.privateKey, new TextEncoder().encode(message)));
 
 // 3. Verify. A new wallet opens a free account (500,000 credits) with one starter key; a known wallet signs in.
@@ -150,13 +188,23 @@ const { session_token } = await call("/v1/auth/wallet", {
 });
 
 // 4. A paid plan, if you want one (carbium.sh only), before the first call: a wallet whose earlier account was deleted starts with
-// no credits; an RPC tier (TIER) adds credits and a Quote plan (PLAN) adds none. The wallet pays the plan's price in USDC (or USDT with "mint") and a little SOL for the fee.
+// no credits; an RPC tier (TIER) adds credits and a Quote plan (PLAN) adds none. The wallet pays the plan's price in USDC and a little SOL for the fee.
 if (process.env.PLAN || process.env.TIER) {
+  if (new URL(DASH).hostname !== "carbium.sh") throw new Error("not signed: a paid plan is bought on carbium.sh only");
   const want = process.env.PLAN ? { plan: process.env.PLAN } : { tier: process.env.TIER };
-  const intent = await call("/v1/billing/crypto-intent", { session: session_token, body: { ...want, payer: wallet } });
+  // The price comes from the public plan list, not from the payment answer: one month, in USDC base units (1 USDC pays 100 cents).
+  const { plans, quote } = await call("/v1/plans");
+  const plan = [...plans, ...quote].find((p: { tier?: string; plan?: string }) => (process.env.PLAN ? p.plan === process.env.PLAN : p.tier === process.env.TIER));
+  if (!plan) throw new Error(`no plan named ${process.env.PLAN ?? process.env.TIER}`);
+  const amount = BigInt(plan.amount_minor) * 10_000n;
+  const intent = await call("/v1/billing/crypto-intent", { session: session_token, body: { ...want, mint: USDC, payer: wallet } });
   if (intent.sim_error) throw new Error(`the payment would fail: ${intent.sim_error}`);
-  // `tx` is an unsigned v0 transaction on a fresh blockhash that pays this intent from your wallet: sign it and send it at once.
-  const signed = await signTransaction([signer.keyPair], getTransactionDecoder().decode(getBase64Encoder().encode(intent.tx)));
+  // `tx` is an unsigned v0 transaction on a fresh blockhash that pays this intent from your wallet: check what it does, then sign
+  // it and send it at once.
+  const tx = getTransactionDecoder().decode(getBase64Encoder().encode(intent.tx));
+  const why = await refusals(tx, wallet, amount, address(intent.reference));
+  if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
+  const signed = await signTransaction([signer.keyPair], tx);
   const sent = await fetch(SOLANA_RPC, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -172,8 +220,9 @@ if (process.env.PLAN || process.env.TIER) {
   console.log(JSON.stringify({ paid: intent.intent_id, account: await call("/v1/account", { session: session_token }) }));
 }
 
-// 5. The key's secret. A wallet account has no email, so read it here: list the keys, then reveal one.
-const [key] = await call("/v1/keys", { session: session_token });
+// 5. The key's secret. A wallet account has no email, so read it here: list the keys, then reveal the first one not revoked.
+const key = (await call("/v1/keys", { session: session_token })).find((k: { revoked_at?: string | null }) => !k.revoked_at);
+if (!key) throw new Error("no live key on this account: make one with POST /v1/keys, then run again");
 const { raw_key } = await call(`/v1/keys/${key.key_id}/secret`, { session: session_token, post: true });
 
 // 6. The free Quote plan, unless you bought a paid one above: every live key gains `quote`, and the quote plane costs no credits.
@@ -202,6 +251,7 @@ if (process.env.ACCOUNT_KEY) {
   const self = await call("/v1/api-key", { session: made.raw_key }); // the key as the bearer: its own record
   console.log(JSON.stringify({ account_api_key: self.prefix, access: self.access, expires_at: self.expires_at, saved: "carbium-account-key" }));
 }
+
 ```
 
 Never open more accounts for more free capacity (see Acceptable use).
@@ -292,7 +342,7 @@ Card through Stripe is the main way to pay. You can also pay in USDC or USDT fro
   - `recurring: true` renews every month on the card. False or absent buys one month.
   - The plan and the Quote plan can each have one renewal. Buying the one that renews again with `recurring: true` answers 400 `'<plan>' already renews automatically; manage it from Billing` (`quote '<plan>' …` for the Quote plan). A higher plan bought with `recurring: true` replaces the renewal. A one-month card buy of another plan while one renews answers 400 `this account renews '<plan>' automatically: buy '<plan>' with auto-renew on, or turn auto-renew off from Billing first`. Paying in USDC or USDT is allowed and moves the plan off the card.
 - **USDC or USDT on Solana:** `POST /v1/billing/crypto-intent` with `{"tier": "dev", "months": 3, "mint": "<USDC or USDT mint>", "payer": "<your wallet>"}`. For a quote plan send `"plan"` in place of `"tier"`. Without `mint` you pay in USDC.
-  - The answer is a Solana Pay request: `recipient`, `mint`, `amount` in base units (`amount_ui` as text), `reference`, `expiry`, `solana_pay_url`. With `payer` it also carries the unsigned transaction `tx` to sign.
+  - The answer is a Solana Pay request: `recipient`, `mint`, `amount` in base units (`amount_ui` as text), `reference`, `expiry`, `solana_pay_url`. Pay it only when `recipient` is Carbium's wallet `Carb9Zbih3FQQLkRoSrDnf3it3ynmS5ihLDD1PHmU39R`, `mint` is the one you sent and `amount` is the plan's `amount_minor` from `GET /v1/plans` × `months` × 10,000, and only when your wallet shows those same three on opening `solana_pay_url`. With `payer` it also carries the unsigned transaction `tx`: check it before you sign it (Agents, above).
   - 1 USDC or USDT pays 100 US cents.
   - Pay before `expiry`, 30 minutes after the intent opened. The plan starts once the payment is finalized. Poll `GET /v1/billing/crypto-intent/{intent_id}` for its `status`. The whole sequence for an agent, with the mints, the SOL it needs and every status, is under Agents, above.
   - You can buy 1 to 12 months (400 `months must be 1 to 12`). A prepaid term never renews.
