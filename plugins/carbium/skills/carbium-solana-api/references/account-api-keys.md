@@ -5,10 +5,10 @@ Contents, with the line each part starts on in this file:
 - Rules an agent must follow: line 15
 - Access: line 24
 - Calls: line 38
-- A key's record: line 127
-- Refusals: line 131
-- Example: line 144
-- If a key leaks: line 167
+- A key's record: line 128
+- Refusals: line 132
+- Example: line 145
+- If a key leaks: line 168
 
 An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks and reads usage. It cannot buy, upgrade or cancel anything. It starts with `c_acct_`, is shown once, and calls made with it cost no credits. A service key (`c_serv_...`) is refused on these calls, and an account API key is refused on every plane of `services.carbium.sh`.
 
@@ -84,6 +84,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | `GET /v1/keys/load` | none | [{key_id, rps_current, class_rps}]: calls a second over the last 20 s for each live key, in all and per method class |
 | `GET /v1/usage/hourly` | none; ?from= and ?to= as RFC 3339 times, given together (the last 24 hours when left out; over 7 days is 400), ?key_id= | [{hour, key_id, method_class, calls, credits_charged, errors, resp_bytes}], kept 90 days; the newest hour can be two hours behind. Answers are kept 60 s |
 | `GET /v1/usage/latency` | none; the same ?from=, ?to= and ?key_id= | [{hour, key_id, method_class, calls, p50_ms, p95_ms, p99_ms}]: milliseconds with up to 3 decimals, kept 90 days. Answers are kept 60 s |
+| `GET /v1/usage/quote` | none; the same ?from=, ?to= and ?key_id= as GET /v1/usage | {hours_span, hours_known, unknown: [{from, to}], lines: [{method, upstream, calls, failed, refused, credits_charged, p50_ms, p99_ms}]}: one line per kind of quote, swap and prices call over the range; upstream tells a quote with USD values (cquote_usd), a gasless swap (swap_gasless) or the older GET quote address (cq1) apart, and "" is a call stopped before it reached a route. failed is answered but not ok, refused is stopped at the door, never both. Refusals are counted on a method's "" line; refused is null on a line where none is counted. p50_ms and p99_ms are milliseconds over answered calls, null when there are none. unknown lists the hours not counted yet (this hour among them); a number is never 0 for not known. A key_id that is not yours is 404. Answers are kept 60 s |
 
 **the account · account:read**
 

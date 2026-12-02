@@ -10,15 +10,15 @@ Contents, with the line each part starts on in this file:
 - `quote`: errors: line 134
   - `-32051` `error.data.why`: what an agent can act on: line 175
 - `swap`: params: line 200
-- `swap`: result: line 208
-- Signing, sending and confirming: line 230
-- `swap`: refusals: line 239
-- Moving off `GET /cq1/quote`: line 261
-- `prices`: line 282
-- `health`: line 293
-- Quote plans and what counts: line 297
-- Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`): line 312
-- Agent checklist (quote plane): line 459
+- `swap`: result: line 209
+- Signing, sending and confirming: line 246
+- `swap`: refusals: line 255
+- Moving off `GET /cq1/quote`: line 277
+- `prices`: line 298
+- `health`: line 309
+- Quote plans and what counts: line 313
+- Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`): line 328
+- Agent checklist (quote plane): line 475
 
 The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`. `POST /quote` is not an endpoint, so put the method name in the JSON body. Use `quote` and `swap` for every quote and transaction. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
 
@@ -26,7 +26,7 @@ Rules an agent must follow:
 - Send one quote-plane call per HTTP request. A batch that contains `quote`, `swap` or `prices` is refused whole with HTTP 400 `-32600 "quote is not batchable"`, and each element of the batch gets that error. A batch with `health` gets the same, with `-32602`.
 - Params are snake_case, except `txVersion`, `swapTag` and `maxAccounts`. You can send them positionally (`"params":[{...}]`) or by name (`"params":{...}`). Results are camelCase.
 - Every amount is a decimal string in base units (atoms or lamports). Parse amounts with `BigInt`, never `Number`.
-- Do not treat HTTP 200 as success: several answers about the pair itself (no route, no live pool, an input larger than the pool can pay, some `swap` refusals) come back as HTTP 200 with an `error`. Read `error.code` and the HTTP status together: `-32093` means quote again at HTTP 200 and retry with backoff at HTTP 503.
+- Do not treat HTTP 200 as success: several answers about the pair itself (no route, no live pool, an input larger than the pool can pay, some `swap` refusals) come back as HTTP 200 with an `error`. Read `error.code` and the HTTP status together: `-32093` means quote again at HTTP 200 (with `fee_payer`, see Fee payer) and retry with backoff at HTTP 503.
 - An unknown parameter name is refused and never ignored silently. The one exception is `fft`, in any letter case, which is accepted and dropped by both `quote` and `swap`.
 
 ### `quote`: params
@@ -202,34 +202,50 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | Param | Type | Rule |
 |---|---|---|
 | `quote_id` | 32 lowercase hex | The `quoteId` from a `quote` less than 30 s old. |
-| `user_pubkey` | base58, 32 bytes | The wallet that signs, pays fees and owns the token accounts. |
-| `compute_unit_price_micro_lamports` | whole JSON number 0 to 300000, optional (`null` means absent) | The priority price per compute unit. When you omit it, `swap` sets it from the network: the 75th percentile of recent priority fees on the pools the router serves most, refreshed every 10 s, kept between 10,000 and 300,000 micro-lamports per compute unit, and 10,000 when the sample is more than 60 s old. A value you pass always wins. A string, a fraction, a duplicate key or a value above 300000 is refused with `-32602` `compute_unit_price_micro_lamports must be a whole number from 0 to 300000`, never clamped. |
+| `user_pubkey` | base58, 32 bytes | The wallet that signs, pays fees (unless `fee_payer`) and owns the token accounts. |
+| `compute_unit_price_micro_lamports` | whole JSON number 0 to 300000, optional (`null` means absent) | The priority price per compute unit. When you omit it, `swap` sets it from the network: the 75th percentile of recent priority fees on the pools the router serves most, refreshed every 10 s, kept between 10,000 and 300,000 micro-lamports per compute unit, and 10,000 when the sample is more than 60 s old. A value you pass always wins (with `fee_payer`, a price over 100,000, yours or the network's, is laid as 100,000, not refused). A string, a fraction, a duplicate key or a value above 300000 is refused with `-32602` `compute_unit_price_micro_lamports must be a whole number from 0 to 300000`, never clamped. |
+| `fee_payer` | base58, 32 bytes, optional (`null` means absent) | A payer on Carbium's list, for a gasless swap to SOL: it signs key 0, pays the fees and is paid back from your SOL out (see Fee payer). |
 
 ### `swap`: result
 
 | Field | Type | Meaning |
 |---|---|---|
-| `transaction` | base64 string | One unsigned transaction: v0 (with lookup tables) by default, v1 (no lookup tables) when the quote asked `txVersion: 1`. `user_pubkey` is the fee payer and the only signer (1 signature). |
+| `transaction` | base64 string | One unsigned transaction: v0 (with lookup tables) by default, v1 (no lookup tables) when the quote asked `txVersion: 1`. `user_pubkey` is the fee payer and the only signer (1 signature); with `fee_payer`, 2: key 0 the payer, key 1 `user_pubkey`. |
 | `blockhash` | string | The blockhash it was built on. |
 | `lastValidBlockHeight` | number | The transaction is dead once the block height (commitment `confirmed`) passes this value. |
 | `minAmountOut` | string | The floor the transaction enforces. It equals the quote's `minAmountOut`, after a reroute too. |
 | `computeUnitLimit` | number | The compute limit set in the transaction. |
-| `priorityFeeLamports` | string | The priority fee the transaction pays: `computeUnitLimit × price / 1,000,000`, rounded up on v0 and down on v1 (a v1 transaction carries the fee in lamports in its config). The price is yours, or the network price when you sent none. Example: 161,000 CU at 10,000 micro-lamports per CU is 1,610 lamports. |
+| `priorityFeeLamports` | string | The priority fee the transaction pays: `computeUnitLimit × price / 1,000,000`, rounded up on v0 and down on v1 (a v1 transaction carries the fee in lamports in its config). The price is yours, or the network price when you sent none (with `fee_payer` at most 100,000). Example: 161,000 CU at 10,000 micro-lamports per CU is 1,610 lamports. |
 | `rentLamports` | string or null | An upper bound on the rent for the token accounts the transaction creates (refundable when they are closed). `null` when unknown. |
 | `ataCreates` | number | How many token accounts it creates. |
 | `txVersion` | number, present only on a v1 build | `1` on a v1 build; absent on v0. |
 | `routeRerouted` | object, present only after a reroute | `{why, deadPool, quotedOut, reroutedOut, floor}`, the three amounts as strings; see Reroute. |
 | `swapTag` | number, present only on a tagged build | `1` when the quote asked `swapTag: 1`; absent otherwise. A route that has no plain form is refused `-32093` with `error.data.code` `swap_tag_unroutable`: pin `dex`, change the amount, or quote without `swapTag`. |
+| `feePayer`, `gaslessAdvanceLamports`, `gaslessReimburseLamports` | string, present only with `fee_payer` | The payer, the lamports it advances and what the swap pays it back. |
 
-**Reroute.** If a pool on the quoted route is gone at build time (closed, a pump curve migrated, or its keys or a fee recipient's token account missing), `swap` holds that pool out of every quote for 30 s. If the transaction would be too large, or its instruction would carry more accounts than the quote's account cap, it holds that route shape out for 60 s. Either way it quotes again once, with the same `srcAmountIn`, `dex` or `dexes` selection, `txVersion`, `swapTag`, `maxAccounts` and `compute_unit_price_micro_lamports`, and builds the new route only if that quote keeps the same `srcAmountIn`, avoids the held pool or route and pays at least the original `minAmountOut`. The transaction then no longer follows `routePlan` and can deliver less than `destAmountOut`, never less than `minAmountOut`. The answer then carries `routeRerouted`: `why` is the build refusal that set it off (`pool_state_missing`, `pool_keys_missing`, `fee_recipient_ata_missing`, `pcurve_graduated`, `transaction_too_large` or `accounts_over_cap`), `deadPool` the pool held out (absent when the route was too large or over the cap), `quotedOut` the quote's `destAmountOut`, `reroutedOut` the new route's expected out, `floor` the floor held (the same as `minAmountOut`). Treat `minAmountOut` as the guarantee and `reroutedOut` as the estimate. If the new quote finds no route, pays less, changes the amount or does not build, `swap` answers the first build's refusal at HTTP 200: `-32081` for `pool_state_missing`, `-32083` for `transaction_too_large`, `-32055` for `accounts_over_cap`, or `-32093` with `error.data` = `{status: 422, code}` for the other three. Quote again: the held pool or route stays out of new quotes until its hold ends.
+**Reroute.** If a pool on the quoted route is gone at build time (closed, a pump curve migrated, or its keys or a fee recipient's token account missing), `swap` holds that pool out of every quote for 30 s. If the transaction would be too large, or its instruction would carry more accounts than the quote's account cap, it holds that route shape out for 60 s. Either way it quotes again once, with the same `srcAmountIn`, `dex` or `dexes` selection, `txVersion`, `swapTag`, `maxAccounts` and `compute_unit_price_micro_lamports`, and builds the new route only if that quote keeps the same `srcAmountIn`, avoids the held pool or route and pays at least the original `minAmountOut`. The transaction then no longer follows `routePlan` and can deliver less than `destAmountOut`, never less than `minAmountOut`. The answer then carries `routeRerouted`: `why` is the build refusal that set it off (`pool_state_missing`, `pool_keys_missing`, `fee_recipient_ata_missing`, `pcurve_graduated`, `transaction_too_large`, `accounts_over_cap`, or `gasless`: a `fee_payer` build always takes a fresh route at the quote's floor, and a further reroute names its own), `deadPool` the pool held out (absent when the route was too large, over the cap or `gasless`), `quotedOut` the quote's `destAmountOut`, `reroutedOut` the new route's expected out, `floor` the floor held (the same as `minAmountOut`). Treat `minAmountOut` as the guarantee and `reroutedOut` as the estimate. If the new quote finds no route, pays less, changes the amount or does not build, `swap` answers the first build's refusal at HTTP 200: `-32081` for `pool_state_missing`, `-32083` for `transaction_too_large`, `-32055` for `accounts_over_cap`, or `-32093` with `error.data` = `{status: 422, code}` for the other three. Quote again: the held pool or route stays out of new quotes until its hold ends.
 
 Live example (2026-10-09, when the default was a fixed 10,000) with the price absent: `{"transaction":"AQAA…(708 b64 chars)","blockhash":"2QpLj7ntb9aAeZLM5ByDz2QJqWJtMCWNtJuq5TC4BSnD","lastValidBlockHeight":433003717,"minAmountOut":"1081632","computeUnitLimit":161000,"priorityFeeLamports":"1610","rentLamports":"1488440","ataCreates":1}`. The decoded transaction (v0) had 3 instructions: ComputeBudget SetComputeUnitLimit, ComputeBudget SetComputeUnitPrice, and the router instruction on program `cqXpiki8fwAWY72xtzqPLmstzf3MZ4kjJBhRatZrWMs`. Some builds add an idempotent token-account create, for 4.
 
-The wallet needs: the input amount (if the input is SOL), the 5,000-lamport signature fee, `priorityFeeLamports` and `rentLamports`.
+Without `fee_payer`, the wallet needs: the input amount (if the input is SOL), the 5,000-lamport signature fee, `priorityFeeLamports` and `rentLamports`.
+
+**Fee payer.** Send `fee_payer` on a quote to SOL with no `txVersion: 1`, `swapTag: 1`, `maxAccounts`, integrator fee or `xmm` leg (else `gasless_unsupported`), naming a payer on Carbium's list (else `gasless_payer_unlisted`). The build always takes a fresh route at the quote's floor (`routeRerouted.why` `gasless`, or a further reroute's own) and a price of at most 100,000. Key 0 is the payer, key 1 you; instruction 2 (from 0) is the payer's advance, if any, and the last instruction repays it from your SOL out. Only those bytes make it gasless. Sign only when both checks in `@carbium/sdk` 0.1.6 or later, given `feePayer`, return no reason. With it they hold the payer at key 0 and you at key 1, both writable, no other signer; the payer named only in the advance and in the repayment, which is last, with the router just before it; your token-account creates paid and owned by you; one compute-unit limit; and a repayment of at most the advance plus 10,000 lamports and the priority fee, besides every check of a plain build. The payer signs key 0, you key 1:
+
+```js
+// with the recipe's call and rpc; payer: the fee payer's Keypair, wallet: user_pubkey's (web3.js 3 signs asynchronously)
+const s = await call("swap", [{ quote_id: q.quoteId, user_pubkey: wallet.publicKey.toBase58(), fee_payer: payer.publicKey.toBase58() }]);
+const check = { user: wallet.publicKey.toBase58(), quote: q, feePayer: payer.publicKey.toBase58() };
+const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
+if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
+const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
+await tx.sign([payer, wallet]);
+```
+
+Refusals the router names ride `-32093`, `error.data` `{status, code}`. Final at HTTP 200: the `gasless_payer_*` and `token_*` codes, `gasless_unsupported`, `gasless_not_to_sol` and `payer_not_system`; `gasless_out_short` needs a larger amount or less slippage; any other code: quote again. At 503, retry.
 
 ### Signing, sending and confirming
 
-1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` 0.1.5 or later return no reason; they read v0 and v1 builds, and take `integrator: { account, bps }` when you asked a fee: they check the bps, not the account the fee is paid into). Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
+1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` 0.1.5 or later return no reason; they read v0 and v1 builds, and take `integrator: { account, bps }` when you asked a fee: they check the bps, not the account the fee is paid into; for a `fee_payer` build give them `feePayer`, 0.1.6 or later, and the payer signs key 0 too). Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
 2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 20 credits. Without `skipPreflight:true` the call is priced as a preflight send (70 cells) and runs slower.
 3. Confirm by polling `getSignatureStatuses([[sig]])` until `confirmationStatus` is `confirmed` or `finalized`, or until `err` is non-null. Alternatively, subscribe with `signatureSubscribe` over WSS (one notification, then the subscription closes). For full detail, call `getTransaction(sig, {"encoding":"base64","maxSupportedTransactionVersion":1,"commitment":"confirmed"})`.
 4. Expiry: while you are not confirmed, read `getBlockHeight({commitment:"confirmed"})`. Once it is above `lastValidBlockHeight`, make one last status check with `searchTransactionHistory:true`. If the transaction still has not landed, it never will. **Quote again**; do not re-sign the old message.
@@ -240,7 +256,7 @@ The wallet needs: the input amount (if the input is SOL), the 5,000-lamport sign
 
 | code | HTTP | message (exact) | What to do |
 |---|---|---|---|
-| -32602 | 400 | `params must carry quote_id and user_pubkey` / `params accepts only quote_id, user_pubkey, compute_unit_price_micro_lamports` / `user_pubkey must be a base58 32-byte pubkey` / `quote_id must be the 32-character quoteId of a served quote` / `compute_unit_price_micro_lamports must be a whole number from 0 to 300000` | Fix the request. |
+| -32602 | 400 | `params must carry quote_id and user_pubkey` / `params accepts only quote_id, user_pubkey, compute_unit_price_micro_lamports, fee_payer` / `user_pubkey must be a base58 32-byte pubkey` / `fee_payer must be a base58 32-byte pubkey` / `quote_id must be the 32-character quoteId of a served quote` / `compute_unit_price_micro_lamports must be a whole number from 0 to 300000` | Fix the request. |
 | -32600 | 400 | `quote is not batchable` | Send one `swap` call per request. |
 | -32095 | 400 | `swap quote_id is unknown or expired; request a new quote` | Quote again. |
 | -32074 | 400 | `swap quote route carries a leg family the builder refuses` | Quote again, pinning other families with `dex`. |
@@ -251,7 +267,7 @@ The wallet needs: the input amount (if the input is SOL), the 5,000-lamport sign
 | -32098 | 200 | `swap route's token hook admits only a wallet holding its gate token` | `error.data` = `{code:"hook_token_gate", gate_mint, gate_min, holding, gate_decimals}`. `gate_min` and `holding` are in base units of `gate_mint`. This is final for this wallet: hold at least `gate_min` of `gate_mint`, then quote again. |
 | -32099 | 200 | `swap route has a hook account the builder cannot derive` | Final for this quote. Do not retry it; stop for this token. |
 | -32055 | 200 | `swap route needs more accounts than the quote's account cap` | Already re-routed once under the cap. Quote again with a higher `maxAccounts` (at most 64) or a smaller `amount_in`. |
-| -32093 | 200 or 503 | `swap upstream refused for an unmapped reason` | `error.data` = `{status, code}`. At HTTP 200, quote again. At HTTP 503, retry with backoff. |
+| -32093 | 200 or 503 | `swap upstream refused for an unmapped reason` | `error.data` = `{status, code}`. At HTTP 200, quote again (with `fee_payer`, see Fee payer). At HTTP 503, retry with backoff. |
 | -32094 | 503 | `swap upstream returned a floor that is not the one sent` | Retry once with backoff. If it repeats, quote again. |
 | -32056, -32058 … -32073, -32075 … -32080 | 503 | for example `swap quote carries no floor` (-32063), `swap quote route leg amounts do not sum to amount_in` (-32078), `swap upstream refused the user pubkey` (-32080) | The builder disagrees with its own quote. Quote again. |
 | -32057, -32084 … -32092, -32097 | 503 | for example `the upstream has the integrator fee switched off` (-32057), `swap upstream cannot reach its validator RPC` (-32084), `swap upstream cannot reach its pool store` (-32085), `swap upstream build failed` (-32086), `swap upstream has its on-chain router switched off` (-32097) | Retry with backoff and honour `Retry-After`. Quote again if more than 30 s have passed since the quote. |
@@ -269,7 +285,7 @@ Send the same `src_mint`, `dst_mint`, `amount_in` and `slippage_bps` as `quote` 
 | `txn` | `swap`'s `transaction` |
 | `destAmountOutMin` | `minAmountOut` |
 | `feeBps` (the router's plus yours) | `platformFee.feeBps` and `integratorFee.feeBps` |
-| `fee_payer` | No counterpart |
+| `fee_payer` | `swap`'s `fee_payer`: not with an integrator fee; an unlisted payer or the user is refused, not ignored |
 
 The fee is not the old path's. There `fee_bps` went to 9995, a `treasury` alone meant no fee, the fee was always the input token and that path's transaction opened your token account. Here it is 0 to 5000, both values or neither, in the router fee's token and side, and nothing opens the token account: create the wallet's associated token account for each fee token first (see Integrator fee), or that fee is skipped.
 
@@ -397,7 +413,7 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
     const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
     if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
-    tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer
+    await tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer (web3.js 3 signs asynchronously)
     const wire = Buffer.from(tx.serialize()).toString("base64");
     if (dryRun) return call("simulateTransaction", [wire, { encoding: "base64", sigVerify: true }]);
 
@@ -419,7 +435,7 @@ import fs from "node:fs";
 import { Keypair } from "@solana/web3.js";
 import { swap } from "./carbium-swap.mjs";
 
-const wallet = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WALLET_PATH, "utf8")))); // solana-keygen JSON
+const wallet = await Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WALLET_PATH, "utf8")))); // solana-keygen JSON; web3.js 3 builds it asynchronously
 try {
   const r = await swap(wallet, {
     src: "So11111111111111111111111111111111111111112",   // SOL
@@ -462,8 +478,8 @@ export async function signSwap(b64, keyPair, check, rpc) {
 - [ ] One quote-plane call per HTTP request; no batches.
 - [ ] Amounts are decimal strings in base units, handled with BigInt.
 - [ ] Call `swap` within 30 s of `quote`. On `-32095`, quote again.
-- [ ] Check the transaction before signing: `swapRefusals` and `swapBalanceRefusals` return no reason.
-- [ ] Sign only as `user_pubkey`; never modify the message.
+- [ ] Check the transaction before signing: `swapRefusals` and `swapBalanceRefusals` return no reason (a `fee_payer` build: given `feePayer`, 0.1.6 or later).
+- [ ] Sign only as `user_pubkey` (with `fee_payer`, the payer signs key 0 too); never modify the message.
 - [ ] Send with `skipPreflight:true`, confirm with `getSignatureStatuses`, and quote again after `lastValidBlockHeight` passes.
 - [ ] Treat `platformFee` and any `integratorFee` as already netted in `destAmountOut` / `minAmountOut`; do not subtract them again.
 - [ ] Respect `partial`: the transaction spends `srcAmountIn`, not what you asked for.

@@ -65,7 +65,7 @@ Backoff means: wait the larger of the server's hint (`retry-after-ms`, else `Ret
 | 200 / -32051 `no route`, -32054 | quote | No (see the [why table](https://carbium.sh/skill/quote.md)) | Change the pair or size, or wait the named window. | Do not loop faster than every 30 s. |
 | 200 / -32055 | quote, swap | Only with a changed ask | Raise `maxAccounts` (at most 64), lower `amount_in`, or quote without `maxAccounts` and `swapTag`. | Once per change. |
 | 200 / -32053 | quote | Only with a much smaller amount | The engine already tried the part under `error.data.max_amount_in`: quote again well under it. | If `why` is `partial_below_fee`, or `max_amount_in` is 0, stop. |
-| 400 / -32095, -32074; 200 / -32081, -32082, -32083, -32096; 200 / -32093 | swap | Quote again | Get a new `quote`, then `swap`. | 3 rounds. |
+| 400 / -32095, -32074; 200 / -32081, -32082, -32083, -32096; 200 / -32093 (with `fee_payer`, see Fee payer) | swap | Quote again | Get a new `quote`, then `swap`. | 3 rounds. |
 | 200 / -32098 | swap | No | The wallet must hold `gate_min` of `gate_mint`. | Immediately. |
 | 200 / -32099 | swap | No | Stop for this token. | Immediately. |
 | On-chain `Custom:6004` (under the slippage floor) | after send | Quote again | `quote`, `swap`, check, sign, send again. | 3 rounds. |
