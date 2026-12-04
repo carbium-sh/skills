@@ -68,7 +68,10 @@ GUIDES = {
             ("Testing", INDEX, False),
             ("Support", INDEX, False),
         ],
-        "splits": {},
+        "splits": {
+            "Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+,"
+            " `npm i @solana/web3.js @carbium/sdk`)": "references/quote-and-swap-recipe.md",
+        },
     },
     "carbium-dca": {
         "sections": [

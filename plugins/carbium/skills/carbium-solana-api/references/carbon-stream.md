@@ -85,7 +85,7 @@ A heavy Subscribe on a plan whose number is 0 is refused `PERMISSION_DENIED` `he
 | `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 200 | yes |
 | `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 200 | no |
 | `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 25 (5 if only `signature`) | no |
-| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful non-vote; `{vote:true}` = votes; `{failed:true}` = failed | 200 | yes |
+| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` is accepted but delivers nothing: since Alpenglow, blocks carry no vote transactions | 200 | yes |
 | `transactionsStatus` | same shape as `transactions`, but each frame carries only status (slot, signature, isVote, index, err) | 25 (5 if only `signature`) | no |
 | `blocksMeta` | `{}` | 200 | no |
 | `blocks` | `accountInclude`, `includeTransactions`. A block frame carries only the transactions of the 9 on-chain liquidity programs listed below. `accounts` and `entries` arrive empty. | 200 | yes |
@@ -97,7 +97,7 @@ A bare transaction filter with nothing set (`{}`, or every field empty) is refus
 
 The stream serves one shared upstream feed. A filter can only return what that feed carries.
 
-- **Transactions are complete.** The feed carries every transaction: successful non-vote, votes and failed. Any narrowed `transactions` or `transactionsStatus` filter sees all matching transactions on any account, including wallets and programs not listed below.
+- **Transactions are complete.** The feed carries every transaction, successful and failed. Since Alpenglow, blocks carry no vote transactions, so no filter sees votes. Any narrowed `transactions` or `transactionsStatus` filter sees all matching transactions on any account, including wallets and programs not listed below.
 - **Owner-scoped account streams** (`owner` without `account`) are sold only for these owners. Any other owner is refused `PERMISSION_DENIED` `filter not in v1 coverage; request provisioning` before any charge. Stake, Vote and every unlisted program are refused.
 
 | Owner (program id) | Program | Carried |

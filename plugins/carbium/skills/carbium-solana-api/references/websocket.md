@@ -166,7 +166,7 @@ The socket is fed from the node's stream, not from a full validator pubsub. **Tr
 - `programSubscribe` is accepted only for these owners. Any other program answers `-32010 "filter not in v1 coverage; request provisioning"` (`data.reason` `PROGRAM_NOT_PROVISIONED`), and is not charged.
 
 ```
-11111111111111111111111111111111               System (narrowed: only accounts closing to 0 lamports)
+11111111111111111111111111111111               System (narrowed: only accounts closing to 0 lamports, or holding more than 1,000,000 SOL)
 24Uqj9JCLxUeoC3hGfh5W3s9FM9uCHDS2SG3LYwBpyTi
 2wT8Yq49kHgDzXuPxZSaeLaH1qbmGXtEyPy64bL7aD3c
 675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8   Raydium AMM v4

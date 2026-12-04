@@ -143,7 +143,7 @@ class Split(unittest.TestCase):
         self.assertIn(b"| [references/das.md](references/das.md) | Rules; Limits;", files["SKILL.md"])
 
     def test_a_split_part_has_its_own_file_and_its_section_says_where_it_went(self):
-        files = build_with(GUIDES=with_main(splits={"Batching": "references/batching.md"}))[1]
+        files = build_with(GUIDES=with_main(splits={**build.GUIDES[MAIN]["splits"], "Batching": "references/batching.md"}))[1]
         self.assertTrue(files["references/batching.md"].startswith(b"### Batching\n"))
         self.assertIn(b"The Batching part of this section is in `references/batching.md`.", files["references/rpc.md"])
         self.assertNotIn(b"\n### Batching\n", files["references/rpc.md"])
@@ -231,8 +231,9 @@ class Split(unittest.TestCase):
             n = rows.index("The Batching part of this section is in `references/batching.md`.")
             rows[n] = "The Batching part of this section is in `references/dass.md`."
 
-        error, _ = build_with(GUIDES=with_main(splits={"Batching": "references/batching.md"}),
+        error, _ = build_with(GUIDES=with_main(splits={**build.GUIDES[MAIN]["splits"], "Batching": "references/batching.md"}),
                               assemble=changing("references/rpc.md", misname))
+        self.assertNotIn("bytes, limit", error)
         self.assertIn("names references/dass.md, which is not a file of the skill", error)
 
     def test_an_anchor_that_names_no_heading_fails_the_build(self):
