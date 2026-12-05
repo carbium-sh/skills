@@ -2527,7 +2527,7 @@ Never open more accounts for more free capacity (see Acceptable use).
 
 ### Starter key and free credits
 
-- When you sign in with no live key, you get one starter key. On FREE it carries `rpc` and `ws`; FREE has no carbon stream.
+- When you sign in with no live key, you get one starter key. On FREE it carries `rpc`, `ws` and `das`; FREE has no carbon stream.
 - A new account gets one free grant of credits, once. Nothing tops it up later; paid plans add credits. `GET /v1/balance` answers `granted`, `used` and `remaining`.
 - An identity (email, wallet, Google or X account) whose earlier account was deleted gets no free grant on its new account. It can still buy a plan.
 
