@@ -5,12 +5,12 @@ Contents, with the line each part starts on in this file:
 - Rules an agent must follow: line 15
 - Access: line 24
 - Calls: line 38
-- A key's record: line 128
-- Refusals: line 132
-- Example: line 145
-- If a key leaks: line 168
+- A key's record: line 134
+- Refusals: line 138
+- Example: line 151
+- If a key leaks: line 181
 
-An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks and reads usage. It cannot buy, upgrade or cancel anything. It starts with `c_acct_`, is shown once, and calls made with it cost no credits. A service key (`c_serv_...`) is refused on these calls, and an account API key is refused on every plane of `services.carbium.sh`.
+An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks and reads usage. It cannot buy a plan, upgrade or cancel anything; a Full control key can add credits in USDC or USDT. It starts with `c_acct_`, is shown once, and calls made with it cost no credits. A service key (`c_serv_...`) is refused on these calls, and an account API key is refused on every plane of `services.carbium.sh`.
 
 ### Rules an agent must follow
 
@@ -33,7 +33,7 @@ An account API key lets a script or an agent run the account on `https://carbium
 
 A key's `scopes` list what it holds: `keys:read`, `keys:write`, `webhooks:read`, `webhooks:write`, `usage:read`, `account:read`, `modules:write`. Read only holds the four that end in `:read`.
 
-Never, with any account API key: buy or upgrade a plan or a paid module; open the billing portal; cancel or resume a renewal; remove a module; make, list or revoke account API keys; link a wallet, log out or delete the account; read a service key's stored value; fetch an invoice document.
+Never, with any account API key: buy or upgrade a plan or a paid module; pay by card; open the billing portal; cancel or resume a renewal; remove a module; make, list or revoke account API keys; link a wallet, log out or delete the account; read a service key's stored value; fetch an invoice document.
 
 ### Calls
 
@@ -93,7 +93,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | `GET /v1/account` | none | {account_id, email, wallet, status, created_at, tier, term, payments}: the plan and its term, and the last 24 payments |
 | `GET /v1/balance` | none | {granted, used, remaining}, in credits |
 | `GET /v1/invoices` | none | [{period_start, period_end, granted, used, current}]: credits per month, the running month first |
-| `GET /v1/payments` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits_granted, reference, paid_at |
+| `GET /v1/payments` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits (true for a credits block, which has no months), credits_granted, reference, paid_at |
 | `GET /v1/modules` | none | every module with its plans and what the account holds of it |
 | `GET /v1/billing/crypto-intent/{id}` | none | one on-chain payment of yours and its status: open, paid, held or expired |
 
@@ -102,6 +102,12 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | Call | Request | Answer |
 |---|---|---|
 | `POST /v1/modules/{module}` | {plan}, or {} for the cheapest: a plan with no price (a priced one is 400 "plan '<name>' must be purchased") | the module as the account now holds it; 409 "module not available yet", 429 past the change limit |
+
+**adding credits in USDC or USDT · a Full control key**
+
+| Call | Request | Answer |
+|---|---|---|
+| `POST /v1/billing/crypto-intent` | {credits, blocks, mint, payer}: credits is your running paid plan's name, blocks 1, 2 or 5 (1 when left out), mint the USDC or USDT mint (USDC when left out), payer the wallet that will sign. A key sends only these; a session can also send {tier} or {module, plan} with months, to buy a plan | one on-chain payment to make: recipient, amount, reference, expiry, and a ready transaction (tx) when payer is given. From a key any other body is 403 "an account API key buys credits only: plans and modules are bought in the dashboard", and over 10 of these in 10 minutes 429 "too many payment intents" |
 
 **the key itself · any account API key**
 
@@ -163,6 +169,13 @@ curl -s 'https://carbium.sh/v1/usage/hourly?key_id=13' -H 'Authorization: Bearer
 
 # 4 retire it: every door refuses the key at once
 curl -s -X POST https://carbium.sh/v1/keys/13/revoke -H 'Authorization: Bearer <c_acct_ key>'
+
+# 5 out of credits: ask for 2 blocks of your plan's credits in USDC, sign and send the returned tx from the payer wallet,
+#   then read the payment until its status is paid (a Full control key; plans and modules are bought in the dashboard)
+curl -s https://carbium.sh/v1/billing/crypto-intent -H 'Authorization: Bearer <c_acct_ key>' \
+  -H 'Content-Type: application/json' -d '{"credits":"dev","blocks":2,"payer":"<your wallet>"}'
+# -> {"intent_id":140,"status":"open","amount":40000000,"blocks":2,"tx":"<base64 transaction>",...}   40 USDC, 6 decimals
+curl -s https://carbium.sh/v1/billing/crypto-intent/140 -H 'Authorization: Bearer <c_acct_ key>'
 ```
 
 ### If a key leaks

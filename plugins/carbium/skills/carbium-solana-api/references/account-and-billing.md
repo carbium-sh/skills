@@ -9,10 +9,10 @@ Contents, with the line each part starts on in this file:
 - IP allowlist: line 290
 - Per-method caps: line 301
 - Plans and prices: line 320
-- Paying by card or in USDC or USDT: line 337
-- Renewals, low balance and invoices: line 351
-- Cancel a renewal: line 365
-- Delete the account: line 375
+- Paying by card or in USDC or USDT: line 338
+- Renewals, low balance and invoices: line 352
+- Cancel a renewal: line 366
+- Delete the account: line 376
 
 You manage accounts, keys and payments on the dashboard at `https://carbium.sh`, whose keys work on `services.carbium.sh`. A person signs in there and uses KEYS, MODULES and ACCOUNT. Every call below is that dashboard's own API on `https://carbium.sh`, and an agent can make them all with only a Solana keypair (Agents, below). They take the dashboard session (`Authorization: Bearer <session token>`) or, for the calls listed under Account API keys, an account API key (`Authorization: Bearer c_acct_...`). A service key (`c_serv_...`) is refused. Send each JSON body with `Content-Type: application/json`: without it the call answers 415 with the plain-text body `` Expected request with `Content-Type: application/json` ``, not the error JSON below. A call with no body, such as `POST /v1/keys/{id}/secret`, needs no header. Errors come back as `{"error": "<code>", "message": "<text>"}`:
 
@@ -329,7 +329,8 @@ Never hard-code a price. Read this endpoint. Per-plan rates and connection limit
 - **Moving up:** you can move up at any time, except by card for one month while another plan renews on the card (see Paying by card or in USDC or USDT). The unused part of the current term carries over by value.
 - **Same plan again:** buying it extends its term. While it renews by card, buy it for one month or in USDC or USDT.
 - **Moving down:** a lower plan is refused while a higher one runs (400 `'<plan>' is below the current tier '<plan>'`). Buy it once the term ends.
-- **Credits:** each paid month adds its plan's credits, and unspent credits stay on the account. The 402 `credits exhausted` is answered by renewing or buying a plan.
+- **Credits:** each paid month adds its plan's credits, and unspent credits stay on the account. The 402 `credits exhausted` is answered by renewing or buying a plan, or while a paid plan runs by adding a credits block.
+- **Adding credits:** while a paid plan runs, a credits purchase adds that plan's monthly credits (`credit_grant` in `GET /v1/plans`) 1, 2 or 5 times (`credit_blocks` in the same answer), for the same multiple of the plan's monthly price, paid once. The plan, its term and its renewal do not change. By card, send `{"credits": "<your paid plan>", "blocks": 2}` to `POST /v1/billing/checkout`; `blocks` is 1, 2 or 5 and defaults to 1. Beside `tier`, `module`, `plan` or `recurring: true` it answers 400 `credits are bought on their own: send only credits and blocks, paid once`. In USDC or USDT, send the same `credits` and `blocks` to `POST /v1/billing/crypto-intent`, with `mint` and `payer` as for a plan; `months` other than 1 answers 400 `credits are bought in blocks, not months: send blocks instead`. A Full control account API key (`c_acct_`) can send that same `crypto-intent` body in place of a session, for credits only: any other body from a key answers 403 `an account API key buys credits only: plans and modules are bought in the dashboard`, more than 10 of them from one key in 10 minutes answer 429 `too many payment intents`, and the card checkout stays closed to keys (401). Both answer 400 `blocks must be 1, 2 or 5` for another value, 400 `blocks go with credits only` for `blocks` without `credits`, 400 `credits are added to a running paid plan: buy a plan first` on an account that never held a paid plan, 400 `your plan's term has ended: renew it, then add credits` after the term ended, 400 `your plan is <plan>, not <plan>: reload the page` for another plan's name, 400 `'<name>' credits are not for sale` for a name with no price (`free` included), and 409 `your plan is set by contract until <date>; contact us to add credits` under a contract.
 - **Term end:** when a term ends without a renewal, the account drops to FREE and its keys keep working at FREE limits. A card renewal gets one extra day for its charge to land first.
 - **Quote module:** add it on MODULES. Its free plan is `POST /v1/modules/quote` `{"plan": "free"}`; paid quote plans are bought like a plan, below. Adding the module turns `quote` on for every live key.
 - **No sales:** a dashboard that does not sell answers 403 `purchases are not offered here`.

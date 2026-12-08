@@ -2224,7 +2224,7 @@ RPC body shape: `{"jsonrpc":"2.0","id":<your id>,"error":{"code":-32001,"message
 
 ### Credits
 
-- `402`, `-32002`, `"credits exhausted"`, reason `CREDITS_EXHAUSTED`, `retryable:false`, `Retry-After: 1`. A 402 means the account's remaining credits cannot cover the call. On WS the handshake does not check credits: a subscribe answers `-32002` inside the socket, and a live socket whose streamed bytes cannot be paid closes with **1008 `credits_exhausted`**. On gRPC it is `RESOURCE_EXHAUSTED` `credits exhausted` (`consumer_credits_exhausted` on an open stream): do not retry. On RPC and WS do not retry either (after a 1008 close, reconnect once after about 5 s): buy a plan or upgrade on the dashboard (each month of an RPC plan adds its credits; a Quote plan adds none). Near the end of a balance a node can answer 402 while the last credits sit reserved at other nodes; they return within minutes.
+- `402`, `-32002`, `"credits exhausted"`, reason `CREDITS_EXHAUSTED`, `retryable:false`, `Retry-After: 1`. A 402 means the account's remaining credits cannot cover the call. On WS the handshake does not check credits: a subscribe answers `-32002` inside the socket, and a live socket whose streamed bytes cannot be paid closes with **1008 `credits_exhausted`**. On gRPC it is `RESOURCE_EXHAUSTED` `credits exhausted` (`consumer_credits_exhausted` on an open stream): do not retry. On RPC and WS do not retry either (after a 1008 close, reconnect once after about 5 s): buy a plan or upgrade on the dashboard, or add credits to a running plan (each month of an RPC plan adds its credits, and a credits purchase adds 1, 2 or 5 times a month's credits while that plan runs; a Quote plan adds none). Near the end of a balance a node can answer 402 while the last credits sit reserved at other nodes; they return within minutes.
 - `429`, `-32005`, `"credits for this account are still loading on this node; retry after Retry-After"`, reason `CREDITS_PENDING`, `retryable:true`, `Retry-After: 1`, `retry-after-ms: 1000`. The account has credits, but this node has not loaded them yet (a new account's first calls, a burst that spent this node's share, or just after a node restart). It is not a 402: wait and send it again. On WS it is a subscribe reply `-32005` with `data.retryAfterMs` 1000, and the socket stays open; on gRPC it is `RESOURCE_EXHAUSTED` with that message and `retry-after: 1`. A live stream can end on it too: a WS socket closes `1013 credits_pending` (reconnect after about 1 s and re-subscribe), and a gRPC stream ends `UNAVAILABLE` with that message and `retry-after: 1` (resubscribe after it); the bytes already sent are billed.
 - Refused calls cost 0 credits, except a getTransactionsForAddress walk refused after it made upstream calls, which bills those calls, and a failed preflight send, which keeps its 75 credits.
 - What spends credits:
@@ -2590,7 +2590,8 @@ Never hard-code a price. Read this endpoint. Per-plan rates and connection limit
 - **Moving up:** you can move up at any time, except by card for one month while another plan renews on the card (see Paying by card or in USDC or USDT). The unused part of the current term carries over by value.
 - **Same plan again:** buying it extends its term. While it renews by card, buy it for one month or in USDC or USDT.
 - **Moving down:** a lower plan is refused while a higher one runs (400 `'<plan>' is below the current tier '<plan>'`). Buy it once the term ends.
-- **Credits:** each paid month adds its plan's credits, and unspent credits stay on the account. The 402 `credits exhausted` is answered by renewing or buying a plan.
+- **Credits:** each paid month adds its plan's credits, and unspent credits stay on the account. The 402 `credits exhausted` is answered by renewing or buying a plan, or while a paid plan runs by adding a credits block.
+- **Adding credits:** while a paid plan runs, a credits purchase adds that plan's monthly credits (`credit_grant` in `GET /v1/plans`) 1, 2 or 5 times (`credit_blocks` in the same answer), for the same multiple of the plan's monthly price, paid once. The plan, its term and its renewal do not change. By card, send `{"credits": "<your paid plan>", "blocks": 2}` to `POST /v1/billing/checkout`; `blocks` is 1, 2 or 5 and defaults to 1. Beside `tier`, `module`, `plan` or `recurring: true` it answers 400 `credits are bought on their own: send only credits and blocks, paid once`. In USDC or USDT, send the same `credits` and `blocks` to `POST /v1/billing/crypto-intent`, with `mint` and `payer` as for a plan; `months` other than 1 answers 400 `credits are bought in blocks, not months: send blocks instead`. A Full control account API key (`c_acct_`) can send that same `crypto-intent` body in place of a session, for credits only: any other body from a key answers 403 `an account API key buys credits only: plans and modules are bought in the dashboard`, more than 10 of them from one key in 10 minutes answer 429 `too many payment intents`, and the card checkout stays closed to keys (401). Both answer 400 `blocks must be 1, 2 or 5` for another value, 400 `blocks go with credits only` for `blocks` without `credits`, 400 `credits are added to a running paid plan: buy a plan first` on an account that never held a paid plan, 400 `your plan's term has ended: renew it, then add credits` after the term ended, 400 `your plan is <plan>, not <plan>: reload the page` for another plan's name, 400 `'<name>' credits are not for sale` for a name with no price (`free` included), and 409 `your plan is set by contract until <date>; contact us to add credits` under a contract.
 - **Term end:** when a term ends without a renewal, the account drops to FREE and its keys keep working at FREE limits. A card renewal gets one extra day for its charge to land first.
 - **Quote module:** add it on MODULES. Its free plan is `POST /v1/modules/quote` `{"plan": "free"}`; paid quote plans are bought like a plan, below. Adding the module turns `quote` on for every live key.
 - **No sales:** a dashboard that does not sell answers 403 `purchases are not offered here`.
@@ -2652,7 +2653,7 @@ Payment and invoice records are kept. A code or link asked for before the delete
 
 ## Account API keys (run the account by API)
 
-An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks and reads usage. It cannot buy, upgrade or cancel anything. It starts with `c_acct_`, is shown once, and calls made with it cost no credits. A service key (`c_serv_...`) is refused on these calls, and an account API key is refused on every plane of `services.carbium.sh`.
+An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks and reads usage. It cannot buy a plan, upgrade or cancel anything; a Full control key can add credits in USDC or USDT. It starts with `c_acct_`, is shown once, and calls made with it cost no credits. A service key (`c_serv_...`) is refused on these calls, and an account API key is refused on every plane of `services.carbium.sh`.
 
 ### Rules an agent must follow
 
@@ -2675,7 +2676,7 @@ An account API key lets a script or an agent run the account on `https://carbium
 
 A key's `scopes` list what it holds: `keys:read`, `keys:write`, `webhooks:read`, `webhooks:write`, `usage:read`, `account:read`, `modules:write`. Read only holds the four that end in `:read`.
 
-Never, with any account API key: buy or upgrade a plan or a paid module; open the billing portal; cancel or resume a renewal; remove a module; make, list or revoke account API keys; link a wallet, log out or delete the account; read a service key's stored value; fetch an invoice document.
+Never, with any account API key: buy or upgrade a plan or a paid module; pay by card; open the billing portal; cancel or resume a renewal; remove a module; make, list or revoke account API keys; link a wallet, log out or delete the account; read a service key's stored value; fetch an invoice document.
 
 ### Calls
 
@@ -2735,7 +2736,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | `GET /v1/account` | none | {account_id, email, wallet, status, created_at, tier, term, payments}: the plan and its term, and the last 24 payments |
 | `GET /v1/balance` | none | {granted, used, remaining}, in credits |
 | `GET /v1/invoices` | none | [{period_start, period_end, granted, used, current}]: credits per month, the running month first |
-| `GET /v1/payments` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits_granted, reference, paid_at |
+| `GET /v1/payments` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits (true for a credits block, which has no months), credits_granted, reference, paid_at |
 | `GET /v1/modules` | none | every module with its plans and what the account holds of it |
 | `GET /v1/billing/crypto-intent/{id}` | none | one on-chain payment of yours and its status: open, paid, held or expired |
 
@@ -2744,6 +2745,12 @@ Never, with any account API key: buy or upgrade a plan or a paid module; open th
 | Call | Request | Answer |
 |---|---|---|
 | `POST /v1/modules/{module}` | {plan}, or {} for the cheapest: a plan with no price (a priced one is 400 "plan '<name>' must be purchased") | the module as the account now holds it; 409 "module not available yet", 429 past the change limit |
+
+**adding credits in USDC or USDT · a Full control key**
+
+| Call | Request | Answer |
+|---|---|---|
+| `POST /v1/billing/crypto-intent` | {credits, blocks, mint, payer}: credits is your running paid plan's name, blocks 1, 2 or 5 (1 when left out), mint the USDC or USDT mint (USDC when left out), payer the wallet that will sign. A key sends only these; a session can also send {tier} or {module, plan} with months, to buy a plan | one on-chain payment to make: recipient, amount, reference, expiry, and a ready transaction (tx) when payer is given. From a key any other body is 403 "an account API key buys credits only: plans and modules are bought in the dashboard", and over 10 of these in 10 minutes 429 "too many payment intents" |
 
 **the key itself · any account API key**
 
@@ -2805,6 +2812,13 @@ curl -s 'https://carbium.sh/v1/usage/hourly?key_id=13' -H 'Authorization: Bearer
 
 # 4 retire it: every door refuses the key at once
 curl -s -X POST https://carbium.sh/v1/keys/13/revoke -H 'Authorization: Bearer <c_acct_ key>'
+
+# 5 out of credits: ask for 2 blocks of your plan's credits in USDC, sign and send the returned tx from the payer wallet,
+#   then read the payment until its status is paid (a Full control key; plans and modules are bought in the dashboard)
+curl -s https://carbium.sh/v1/billing/crypto-intent -H 'Authorization: Bearer <c_acct_ key>' \
+  -H 'Content-Type: application/json' -d '{"credits":"dev","blocks":2,"payer":"<your wallet>"}'
+# -> {"intent_id":140,"status":"open","amount":40000000,"blocks":2,"tx":"<base64 transaction>",...}   40 USDC, 6 decimals
+curl -s https://carbium.sh/v1/billing/crypto-intent/140 -H 'Authorization: Bearer <c_acct_ key>'
 ```
 
 ### If a key leaks
