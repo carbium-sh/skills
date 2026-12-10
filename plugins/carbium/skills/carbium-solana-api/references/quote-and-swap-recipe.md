@@ -137,7 +137,7 @@ import {
 } from "@solana/kit";
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
-// keyPair: CryptoKeyPair for user_pubkey, e.g. await createKeyPairFromBytes(secret64); check: { user: its address, quote: q }; rpc: the recipe's { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) } or the same over another RPC you trust, not kit's createSolanaRpc (its calls need .send() and answer balances as bigint, which the check does not read)
+// keyPair: CryptoKeyPair for user_pubkey, e.g. await createKeyPairFromBytes(secret64); check: { user: its address, quote: q }; rpc: the recipe's rpc, or the same over another RPC you trust, not kit's createSolanaRpc (its calls need .send() and answer balances as bigint, which the check does not read)
 export async function signSwap(b64, keyPair, check, rpc) {
   const why = [...swapRefusals(b64, check), ...(await swapBalanceRefusals(rpc, b64, check))];
   if (why.length) throw new Error(`not signed: ${why.join("; ")}`);

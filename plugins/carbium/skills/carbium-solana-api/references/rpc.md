@@ -43,7 +43,7 @@ Response headers to use:
 
 1. A non-200 HTTP status means the door refused or the upstream failed. Act on the status and `error.code` (playbook below).
 2. HTTP 200 with `error` is a method-level answer. Agave, the door's local index, or a door policy produced it.
-3. `error.data.reason` (an UPPER_SNAKE string) is present only on door refusals. With `error.data.retryable: true`, waiting can change the answer. With `false`, it cannot: fix the request or stop.
+3. `error.data.reason` is UPPER_SNAKE on door refusals, lower case on quote refusals. With `error.data.retryable: true`, waiting can change the answer. With `false`, it cannot: fix the request or stop.
 4. Seven codes collide with agave's numbering (`-32001`, `-32002`, `-32004`, `-32005`, `-32010`, `-32011`, `-32012`). Tell them apart by HTTP status and `data.reason`, never by the code alone.
 5. Refusals and error answers cost 0 credits, with two exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills those calls (see History), and a `sendTransaction` whose preflight simulation failed keeps its 75 credits. Every admitted call spends rate cells, including one that errors.
 

@@ -7,15 +7,15 @@ Contents, with the line each part starts on in this file:
 - Handshake refusals (HTTP, before the upgrade): line 50
 - Limits: line 72
 - Billing (credits): line 94
-- Subscription methods served: line 117
-- Coverage: what each subscription actually sees: line 162
-- blockSubscribe: line 200
-- signatureSubscribe semantics: line 214
-- Errors inside an open socket (JSON-RPC replies to your request): line 222
-- Server close codes: line 264
-- Quick start: line 285
-- Robust client (Node, `npm i ws`): line 329
-- Common mistakes: line 523
+- Subscription methods served: line 118
+- Coverage: what each subscription actually sees: line 164
+- blockSubscribe: line 202
+- signatureSubscribe semantics: line 216
+- Errors inside an open socket (JSON-RPC replies to your request): line 224
+- Server close codes: line 266
+- Quick start: line 287
+- Robust client (Node, `npm i ws`): line 331
+- Common mistakes: line 525
 
 Endpoint: `wss://services.carbium.sh` on port 443, the same domain and key as RPC. The wire protocol is Solana's (agave) pubsub: send `xSubscribe`, get back a numeric subscription id, then receive `xNotification` frames until you send `xUnsubscribe` or the socket closes.
 
@@ -81,7 +81,7 @@ Any GET without `Upgrade: websocket` is routed to the RPC plane and is not a Web
 | Socket property | Value |
 |---|---|
 | Max inbound frame (your request) | 65,536 bytes. A larger frame drops the connection, and you see close `1006`. |
-| Outbound queue per socket | 4,096 notifications. While a `blockSubscribe` is live on the socket: 8,192 frames and 8 MiB. Overflow closes `1013 slow_consumer`. |
+| Outbound queue per socket | 4,096 notifications. While a `blockSubscribe` or `priceSubscribe` is live on the socket: 8,192 frames and 8 MiB. Overflow closes `1013 slow_consumer`. |
 | Unread control replies per socket | 64. Overflow closes `1013 slow_consumer`. |
 | Server write stall | 10 s per write. Past that the TCP connection is dropped, and you see `1006`. |
 | Upstream bind timeout per subscribe | 5 s. Past that: `-32005 "upstream subscription acceptance timed out"`, not charged. |
@@ -103,6 +103,7 @@ There are two charges, both taken from the account's credit balance:
 | `slotSubscribe`, `rootSubscribe`, `signatureSubscribe` | 5 |
 | `accountSubscribe`, `slotsUpdatesSubscribe`, `logsSubscribe` with `{"mentions":[…]}` | 25 |
 | `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 200 |
+| `priceSubscribe` | 0 (its bytes are billed as above) |
 
 Not charged:
 - Subscribes refused for bad params (`-32602`).
@@ -127,6 +128,7 @@ Commitment values accepted: `processed`, `confirmed`, `finalized`. The legacy na
 | `slotSubscribe` / `slotUnsubscribe` | `slotNotification` | none, or `[]` | none | 5 |
 | `rootSubscribe` / `rootUnsubscribe` | `rootNotification` | none, or `[]` | none | 5 |
 | `slotsUpdatesSubscribe` / `slotsUpdatesUnsubscribe` | `slotsUpdatesNotification` | none, or `[]` | none | 25 |
+| `priceSubscribe` / `priceUnsubscribe` | `priceNotification` | none, `[]`, or `[{"mints":[...]}]` with 1 to 1,000 mints | none | 0; needs the quote module, see [Quote and router](https://carbium.sh/skill/quote.md) |
 | `blockSubscribe` / `blockUnsubscribe` | `blockNotification` | `["all" \| {"mentionsAccountOrProgram": pubkey}, opts?]` | `commitment` (`confirmed`/`finalized` only, default `finalized`), `encoding` (`json` default, `base64`, `base58`), `transactionDetails` (`full` default, `signatures`, `none`), `showRewards` (default `true`), `maxSupportedTransactionVersion` | 200 |
 | `getVersion` | (reply only) | none | none | 0 |
 
@@ -267,7 +269,7 @@ Every close the server starts carries a code and a reason string. Close codes ar
 
 | Code | Reason | Cause | What the client must do |
 |---|---|---|---|
-| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications (more than 8,192 frames or 8 MiB while a `blockSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then fix the cause: do less work per message, split subscriptions over more sockets, narrow filters, use `base64` / `signatures` instead of `jsonParsed` / `full`. |
+| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications (more than 8,192 frames or 8 MiB while a `blockSubscribe` or `priceSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then fix the cause: do less work per message, split subscriptions over more sockets, narrow filters, use `base64` / `signatures` instead of `jsonParsed` / `full`. |
 | 1013 | `delivery_overload_retry` | Server ordered-delivery capacity was exhausted. The socket is closed rather than delivering out of order. | Reconnect with jittered backoff (≥ 1 s), resubscribe, re-read state. |
 | 1013 | `credits_pending` | The byte meter could not debit, but the account has credits: this node has not loaded them yet (its share here ran out before the refill, or the node re-registered). The bytes already sent are billed. | Reconnect after about 1 s and re-subscribe; do not buy anything. If the subscribes answer `-32005` `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
 | 1001 | `no_pong` | No pong for more than 300 s | Reconnect, resubscribe. Make sure pings are answered and the event loop is not blocked. |

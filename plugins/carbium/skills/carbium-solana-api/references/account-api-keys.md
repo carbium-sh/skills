@@ -91,7 +91,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; pay by 
 | Call | Request | Answer |
 |---|---|---|
 | `GET /v1/account` | none | {account_id, email, wallet, status, created_at, tier, term, payments}: the plan and its term, and the last 24 payments |
-| `GET /v1/balance` | none | {granted, used, remaining}, in credits |
+| `GET /v1/balance` | none | {granted, used, remaining, runway_secs}, in credits; runway_secs is how long the remaining credits last at the last 24 hours' use, in seconds, null with no use in 24 hours or when the use could not be read |
 | `GET /v1/invoices` | none | [{period_start, period_end, granted, used, current}]: credits per month, the running month first |
 | `GET /v1/payments` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits (true for a credits block, which has no months), credits_granted, reference, paid_at |
 | `GET /v1/modules` | none | every module with its plans and what the account holds of it |
