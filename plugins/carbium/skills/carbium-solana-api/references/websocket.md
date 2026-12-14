@@ -100,9 +100,9 @@ There are two charges, both taken from the account's credit balance:
 
 | Subscribe | Credits |
 |---|---|
-| `slotSubscribe`, `rootSubscribe`, `signatureSubscribe` | 5 |
-| `accountSubscribe`, `slotsUpdatesSubscribe`, `logsSubscribe` with `{"mentions":[…]}` | 25 |
-| `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 200 |
+| `slotSubscribe`, `rootSubscribe`, `signatureSubscribe` | 1 |
+| `accountSubscribe`, `slotsUpdatesSubscribe`, `logsSubscribe` with `{"mentions":[…]}` | 1 |
+| `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 10 |
 | `priceSubscribe` | 0 (its bytes are billed as above) |
 
 Not charged:
@@ -121,15 +121,15 @@ Commitment values accepted: `processed`, `confirmed`, `finalized`. The legacy na
 
 | Subscribe / Unsubscribe | Notification `method` | params | Options (in `params[1]`) | Credits |
 |---|---|---|---|---|
-| `accountSubscribe` / `accountUnsubscribe` | `accountNotification` | `[pubkey, opts?]` | `commitment`, `encoding` (`base64`, `base58`, `binary`, `jsonParsed`, `base64+zstd`), `dataSlice` `{offset,length}` (not with `jsonParsed`) | 25 |
-| `programSubscribe` / `programUnsubscribe` | `programNotification` | `[programId, opts?]` | `commitment`, `encoding`, `dataSlice`, `filters` (at most 4) | 200 |
-| `logsSubscribe` / `logsUnsubscribe` | `logsNotification` | `["all" \| "allWithVotes" \| {"mentions":[one address]}, opts?]` | `commitment` only | 25 mentions, 200 all |
-| `signatureSubscribe` / `signatureUnsubscribe` | `signatureNotification` | `[signature, opts?]` | `commitment`; `enableReceivedNotification` only `false` | 5 |
-| `slotSubscribe` / `slotUnsubscribe` | `slotNotification` | none, or `[]` | none | 5 |
-| `rootSubscribe` / `rootUnsubscribe` | `rootNotification` | none, or `[]` | none | 5 |
-| `slotsUpdatesSubscribe` / `slotsUpdatesUnsubscribe` | `slotsUpdatesNotification` | none, or `[]` | none | 25 |
+| `accountSubscribe` / `accountUnsubscribe` | `accountNotification` | `[pubkey, opts?]` | `commitment`, `encoding` (`base64`, `base58`, `binary`, `jsonParsed`, `base64+zstd`), `dataSlice` `{offset,length}` (not with `jsonParsed`) | 1 |
+| `programSubscribe` / `programUnsubscribe` | `programNotification` | `[programId, opts?]` | `commitment`, `encoding`, `dataSlice`, `filters` (at most 4) | 10 |
+| `logsSubscribe` / `logsUnsubscribe` | `logsNotification` | `["all" \| "allWithVotes" \| {"mentions":[one address]}, opts?]` | `commitment` only | 1 mentions, 10 all |
+| `signatureSubscribe` / `signatureUnsubscribe` | `signatureNotification` | `[signature, opts?]` | `commitment`; `enableReceivedNotification` only `false` | 1 |
+| `slotSubscribe` / `slotUnsubscribe` | `slotNotification` | none, or `[]` | none | 1 |
+| `rootSubscribe` / `rootUnsubscribe` | `rootNotification` | none, or `[]` | none | 1 |
+| `slotsUpdatesSubscribe` / `slotsUpdatesUnsubscribe` | `slotsUpdatesNotification` | none, or `[]` | none | 1 |
 | `priceSubscribe` / `priceUnsubscribe` | `priceNotification` | none, `[]`, or `[{"mints":[...]}]` with 1 to 1,000 mints | none | 0; needs the quote module, see [Quote and router](https://carbium.sh/skill/quote.md) |
-| `blockSubscribe` / `blockUnsubscribe` | `blockNotification` | `["all" \| {"mentionsAccountOrProgram": pubkey}, opts?]` | `commitment` (`confirmed`/`finalized` only, default `finalized`), `encoding` (`json` default, `base64`, `base58`), `transactionDetails` (`full` default, `signatures`, `none`), `showRewards` (default `true`), `maxSupportedTransactionVersion` | 200 |
+| `blockSubscribe` / `blockUnsubscribe` | `blockNotification` | `["all" \| {"mentionsAccountOrProgram": pubkey}, opts?]` | `commitment` (`confirmed`/`finalized` only, default `finalized`), `encoding` (`json` default, `base64`, `base58`), `transactionDetails` (`full` default, `signatures`, `none`), `showRewards` (default `true`), `maxSupportedTransactionVersion` | 10 |
 | `getVersion` | (reply only) | none | none | 0 |
 
 Option rules:
@@ -196,8 +196,8 @@ whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc    Orca Whirlpool
 ww3st35u7nDFdAypP8nXjyCQy9cUMp9i1cuAJq2JKgL
 ```
 
-- `accountSubscribe` is **accepted for any address but notifies only for accounts the stream carries**: accounts owned by the programs above; accounts owned by these programs, which `programSubscribe` refuses: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`; the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory; System accounts closing to 0 lamports; and System, Stake and Vote accounts holding more than 1,000,000 SOL. For an account outside that set (a plain SOL wallet, an account owned by an uncovered program), the subscribe is acked, **no notification arrives**, and its 25 credits are refunded when the subscription closes. Measured: an account owned by `T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt` changed lamports twice within 8 s over RPC and sent nothing in 15 s over WS.
-- To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (25 credits; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
+- `accountSubscribe` is **accepted for any address but notifies only for accounts the stream carries**: accounts owned by the programs above; accounts owned by these programs, which `programSubscribe` refuses: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`; the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory; System accounts closing to 0 lamports; and System, Stake and Vote accounts holding more than 1,000,000 SOL. For an account outside that set (a plain SOL wallet, an account owned by an uncovered program), the subscribe is acked, **no notification arrives**, and its 1 credit is refunded when the subscription closes. Measured: an account owned by `T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt` changed lamports twice within 8 s over RPC and sent nothing in 15 s over WS.
+- To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (1 credit; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
 
 ### blockSubscribe
 
@@ -215,7 +215,7 @@ Assembled by the server from the transaction stream; not a validator passthrough
 
 ### signatureSubscribe semantics
 
-- You get one notification at the requested commitment, `{"context":{"slot":N},"value":{"err":null}}`. Then the server ends the subscription and frees its slot. The 5 credits stay charged.
+- You get one notification at the requested commitment, `{"context":{"slot":N},"value":{"err":null}}`. Then the server ends the subscription and frees its slot. The 1 credit stays charged.
 - `signatureUnsubscribe` on an ended or unknown id answers `{"error":{"code":-32602,"message":"Invalid subscription id."}}`. Treat this as success. Before the notification arrives, `signatureUnsubscribe` answers `true`.
 - `enableReceivedNotification: true` is refused (`-32602 "requested subscription option is not supported"`). There is no early `receivedSignature` frame.
 - Subscribe **before** you send the transaction. If you subscribe after it may already have landed, or after a reconnect, also call `getSignatureStatuses` over RPC: a notification is not guaranteed for a signature that confirmed before the subscription existed.

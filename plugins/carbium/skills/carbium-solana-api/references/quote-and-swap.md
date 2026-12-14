@@ -4,21 +4,21 @@ Contents, with the line each part starts on in this file:
 
 - `quote`: params: line 32
 - Venue families (`dex` labels): line 52
-- `quote`: result: line 79
-- On-chain router fee (`platformFee`): line 111
-- Integrator fee (`integratorFee`): line 126
-- `quote`: errors: line 138
-  - `-32051` `error.data.why`: what an agent can act on: line 182
-- `swap`: params: line 209
-- `swap`: result: line 218
-- Signing, sending and confirming: line 256
-- `swap`: refusals: line 265
-- Moving off `GET /cq1/quote`: line 288
-- `prices`: line 311
-- `priceSubscribe`: line 322
-- `health`: line 340
-- Quote plans and what counts: line 344
-- Agent checklist (quote plane): line 361
+- `quote`: result: line 80
+- On-chain router fee (`platformFee`): line 112
+- Integrator fee (`integratorFee`): line 127
+- `quote`: errors: line 139
+  - `-32051` `error.data.why`: what an agent can act on: line 183
+- `swap`: params: line 210
+- `swap`: result: line 219
+- Signing, sending and confirming: line 257
+- `swap`: refusals: line 266
+- Moving off `GET /cq1/quote`: line 289
+- `prices`: line 312
+- `priceSubscribe`: line 323
+- `health`: line 341
+- Quote plans and what counts: line 345
+- Agent checklist (quote plane): line 362
 
 The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`. `POST /quote` is not an endpoint, so put the method name in the JSON body. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
 
@@ -37,7 +37,7 @@ Rules an agent must follow:
 | `dst_mint` | base58 string | The output mint. Must differ from `src_mint`. |
 | `amount_in` | u64, as a JSON number or a decimal string | The input amount, in base units. Must be non-zero. Use a string above 2^53. |
 | `slippage_bps` | integer 0 to 5000 | Sets `minAmountOut`: 50 means 0.5%. Values above 5000 are refused. |
-| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 18 labels | Restricts the quote to these venue families, one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
+| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 18 labels | Restricts the quote to these venue families (any in the venue table but `sanctum-lst`), one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
 | `txVersion` (optional) | number, 0 or 1 | 0 (default): a v0 transaction with address lookup tables, at most 1,232 B. 1: a v1 transaction with every address inline (no lookup tables), at most 4,096 B, for routes v0 cannot fit. v1 lifts the byte limit, not the 64-account limit: a route that needs more than 64 accounts is refused in both versions. v1 is built for every family; it has not yet been landed on `r-cpmm`, `m-dbc` or `m-dbc-hook` routes. Any other value is refused: `-32602` `txVersion must be 0 or 1`. |
 | `swapTag` (optional) | number, 0 or 1 | 0 (default): the router picks its instruction's form. 1: the plain form: its data starts with tag `0x01` and has no middle block, and each middle token account is created by its own idempotent instruction, paid and owned by your wallet and left open. Route, price, fee and floor are the same. v0 only: with `txVersion: 1` the quote is refused `-32602` `the quote upstream refused the request` with `error.data.code` `swap_tag_format`. Any other value is refused: `-32602` `swapTag must be 0 or 1`. |
 | `maxAccounts` (optional) | number, 1 to 64 | Account cap: the transaction loads, or the router instruction lists, at most this many. Omitted: none, but 64 under `swapTag: 1`. Out of range, it is refused `-32602` `the quote upstream refused the request` with `error.data.code` `bad_max_accounts`; any value that is not a whole number is refused `-32602` `maxAccounts must be a whole number`. |
@@ -71,6 +71,7 @@ Wrapped SOL is `So11111111111111111111111111111111111111112`. Use it for SOL at 
 | `pancakeswap-v3` | PancakeSwap v3 |
 | `byreal` | Byreal CLMM |
 | `xmm` | Carbium xMM (SOL/USDC) |
+| `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg; dex cannot pin it |
 
 Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the engine serves, so `routePlan` can name a family you cannot pin yet.
 
@@ -146,7 +147,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | 400 | -32602 | `slippage_bps must be 0 to 5000` | Fix the slippage. |
 | 400 | -32602 | `params accepts only src_mint, dst_mint, amount_in, slippage_bps, txVersion, swapTag, maxAccounts, usd, xmm, user_pubkey, integrator_fee_bps (or fee_bps) with integrator_fee_account (or treasury), and one of dex or dexes` | Remove the extra params (other providers' `onlyDirectRoutes` and similar are refused). |
 | 400 | -32602 | `dex must be a venue-family label, or an array of them, matching [A-Za-z0-9._-]` | Fix the shape: 1 to 18 labels, each at most 32 characters. |
-| 400 | -32602 | `dex must name venue families: r-amm, r-cpmm, r-clmm, r-lpad, o-whirlpool, o-orca-v1, o-orca-v2, m-dlmm, m-damm, m-damm-v2, m-dbc, m-dbc-hook, pump-amm, pump-curve, pancakeswap-v3, manifest, byreal, xmm` | Use a label from the venue table. |
+| 400 | -32602 | `dex must name venue families: r-amm, r-cpmm, r-clmm, r-lpad, o-whirlpool, o-orca-v1, o-orca-v2, m-dlmm, m-damm, m-damm-v2, m-dbc, m-dbc-hook, pump-amm, pump-curve, pancakeswap-v3, manifest, byreal, xmm` | Use a label from the venue table other than `sanctum-lst`. |
 | 400 | -32602 | `send dex or dexes, not both` | Send one of them. |
 | 400 | -32602 | `send integrator_fee_bps or fee_bps, not both` / `send integrator_fee_account or treasury, not both` | Send one name for each value. |
 | 400 | -32602 | `txVersion must be 0 or 1` | Send 0, 1, or leave it out. |
@@ -193,7 +194,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | `no_way_back` | A route into SOL whose only pools (m-dlmm) cannot pay a leg's cost at this size or at any tenth of it. | Stop. |
 | `leg_one_way` | A non-SOL route whose leg back through SOL does not price. | Try another pair. The engine holds this answer for 2 s for the same mint, side and amount, so do not re-ask it inside 2 s. |
 | `pair_unknown` | No pool is known for this pair (`direct_why:"no_body"` is the common form). | Check the mints and try another pair. Retry no faster than every 30 s. |
-| `insufficient_liquidity` | The route's pools are too thin for this size: the trade would keep under 1 % of the small-size price. `max_amount_in`, when present, is the largest input that passes. | Ask again at or under `max_amount_in`, or stop. |
+| `insufficient_liquidity` | The route's pools are too thin for this size: at this size the quote would keep under 1 % of the small-size price. `max_amount_in`, when present, is the largest input that passes. | Ask again at or under `max_amount_in`, or stop. |
 | `no_candidate`, `hub_refused`, `hub_none_fits`, `hub_leg_too_wide`, `partner_no_liquidity`, `via_sol_unchained` | No path at this size right now. | Try a smaller `amount_in` once. Otherwise retry no faster than every 30 s, or stop. |
 | `first_hop_unfilled`, `tail_unfilled`, `curve_room_exceeded` | The route cannot fill this amount (`curve_room_exceeded`: the amount is more than the bonding curve has left before it completes). With SOL in, any part that fills is already served as a `partial` quote, so there `first_hop_unfilled` means no part filled, or the part that filled spends less SOL than the transaction's fee. | With SOL in, quote under 1/64 of this `amount_in` or stop for this pair. Otherwise quote a smaller `amount_in`. |
 | `transaction_too_large`, `legs_over_cap`, `trace_too_long` | The route does not fit in one transaction. `direct_why`, if sent, says why the direct route was not served. | Quote a smaller `amount_in`, or pin fewer families with `dex`. For `transaction_too_large`, also try `txVersion: 1`. |
@@ -256,7 +257,7 @@ Refusals the router names ride `-32093`, `error.data` `{status, code}`. Final at
 ### Signing, sending and confirming
 
 1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` 0.1.5 or later return no reason; they read v0 and v1 builds, and take `integrator: { account, bps }` when you asked a fee: they check the bps, not the account the fee is paid into; for a `fee_payer` build see Fee payer). Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
-2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 20 credits. Without `skipPreflight:true` the call is priced as a preflight send (70 cells) and runs slower.
+2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 1 credit. Without `skipPreflight:true` the call is admitted as a preflight send (70 cells, still 1 credit) and runs slower.
 3. Confirm by polling `getSignatureStatuses([[sig]])` until `confirmationStatus` is `confirmed` or `finalized`, or until `err` is non-null. Alternatively, subscribe with `signatureSubscribe` over WSS (one notification, then the subscription closes). For full detail, call `getTransaction(sig, {"encoding":"base64","maxSupportedTransactionVersion":1,"commitment":"confirmed"})`.
 4. Expiry: while you are not confirmed, read `getBlockHeight({commitment:"confirmed"})`. Once it is above `lastValidBlockHeight`, make one last status check with `searchTransactionHistory:true`. If the transaction still has not landed, it never will. **Quote again**; do not re-sign the old message.
 5. Resending the *same signed bytes* before expiry is safe because it has the same signature and cannot execute twice. Never re-sign a rebuilt transaction while the first one might still land.
@@ -310,7 +311,7 @@ SOL in, so both fees come off the input: the result carries `"integratorFee":{"a
 
 ### `prices`
 
-The params are none, `{}`, or `{"mints":[...]}` with at most 64 base58 mints. The result is `{solUsd, builtUnix, priced, stale, noroute, total, rows}`. Each row is `[mint, priceUsd | null, tvlUsd, quoteMint]`. A mint the table does not carry is simply absent from `rows`; that is not an error. The table is periodic, not a per-call price oracle: rebuilt about every 20 s, cached for 10 s. Poll it on a timer and never call it once per quote, or take it pushed as it changes with `priceSubscribe` below. Errors:
+The params are none, `{}`, or `{"mints":[...]}` with at most 64 base58 mints. The result is `{solUsd, builtUnix, priced, stale, noroute, total, rows}`. Each row is `[mint, priceUsd | null, tvlUsd, quoteMint]`. A mint the table does not carry is simply absent from `rows`; that is not an error. The table is periodic, not a per-call price oracle: rebuilt about every 5 s, first served about 0.2 to 2 s after its build (`builtUnix`), and cached for 1 s. `total` is `priced` plus `stale`; `noroute` counts the tokens the table tracks that had no route at that rebuild, and those are not in `rows` or `total`. Poll it on a timer and never call it once per quote, or take it pushed as it changes with `priceSubscribe` below. Errors:
 
 | HTTP | code | message | What to do |
 |---|---|---|---|
@@ -327,7 +328,7 @@ The `prices` table pushed as it changes, on `wss://services.carbium.sh` with the
 - then `{"snapshot":false, rows}` with the changed rows only. A `null` price: no price now; `[mint, null, null, null]`: the mint left the table;
 - about once a minute the server re-reads the table, and that notification carries the header too.
 
-A price change reaches you about 0.1 to 1.3 s after the table's rebuild, about every 20 s (Raydium AMM tokens within about 2 s); a mint leaving the table, a price going null and a tvl or quoteMint change alone can wait for the next re-read. `quote` stays the price to trade on. It needs the quote module and the QUOTE scope. Streams at once per account, by quote plan: free 0, starter 1, pro 2, elite 5. The subscribe is free; its bytes bill at 20 credits per MiB (a rebuild can re-send most of the table, about 690 KB, so name your mints when you can). A reader too far behind to answer pings is closed `1001 no_pong` within about 330 s: give it a socket of its own. Losing the price source for 30 s closes the socket `1012 stream_gap_reseed_required`, with every subscription on it: reconnect and subscribe again.
+A price change reaches you about 0.1 to 1.3 s after the table's rebuild, about every 5 s (Raydium AMM tokens within about 2 s); a mint leaving the table, a price going null and a tvl or quoteMint change alone can wait for the next re-read. `quote` stays the price to act on. It needs the quote module and the QUOTE scope. Streams at once per account, by quote plan: free 0, starter 1, pro 2, elite 5. The subscribe is free; its bytes bill at 20 credits per MiB (a rebuild can re-send most of the table, about 690 KB, so name your mints when you can). A reader too far behind to answer pings is closed `1001 no_pong` within about 330 s: give it a socket of its own. Losing the price source for 30 s closes the socket `1012 stream_gap_reseed_required`, with every subscription on it: reconnect and subscribe again.
 
 | code | message | What to do |
 |---|---|---|
@@ -354,7 +355,7 @@ Each `quote`, `swap` and `prices` call is one quote (60 cells) against the accou
 
 - Concurrency: at most **8 quote-plane calls in flight per key** and 32 node-wide.
 - Free quote plan: the three free budgets in the 429 rows of `quote`: errors also apply; a paid quote plan has none.
-- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (55 credits, one in flight per key), are ordinary RPC and spend credits and RPC rate.
+- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (1 credit, one in flight per key), are ordinary RPC and spend credits and RPC rate.
 
 The Complete recipe part of this section is in `references/quote-and-swap-recipe.md`.
 
@@ -370,6 +371,6 @@ The Complete recipe part of this section is in `references/quote-and-swap-recipe
 - [ ] Treat `platformFee` and any `integratorFee` as already netted in `destAmountOut` / `minAmountOut`; do not subtract them again.
 - [ ] Respect `partial`: the transaction spends `srcAmountIn`, not what you asked for.
 - [ ] Read the HTTP status and `error.code` together; HTTP 200 can carry an `error`. Retry only 429, 503 and getTransactionsForAddress's `-32602` `the walk read no history`, with jittered backoff that honours `retry-after-ms`.
-- [ ] Do not poll `prices` per quote (10 s cache; `priceSubscribe` pushes it); do not gate `swap` calls on `health.canBuild`.
+- [ ] Do not poll `prices` per quote (1 s cache; `priceSubscribe` pushes it); do not gate `swap` calls on `health.canBuild`.
 - [ ] At most 8 quote-plane calls in flight per key.
 

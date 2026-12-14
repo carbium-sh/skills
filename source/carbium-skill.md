@@ -1,6 +1,6 @@
 ---
 name: carbium-solana-api
-description: "Use carbium's Solana developer API at services.carbium.sh: JSON-RPC, WebSocket subscriptions, the Yellowstone gRPC stream, and a quote API that returns route quotes and unsigned transactions across 18 on-chain venue families for your own wallet to sign. An agent with only a Solana keypair can sign up, read its API key, add the free Quote plan and buy a plan over HTTPS, with no browser or email. Covers sign-up, auth, every limit and price, every error with the action to take, and complete JavaScript clients. Use it to get a Solana API key, read Solana state, subscribe to accounts, slots, logs or signatures, stream transactions, or get a route quote and an unsigned transaction."
+description: "Use carbium's Solana developer API at services.carbium.sh: JSON-RPC, WebSocket subscriptions, the Yellowstone gRPC stream, and a quote API that returns route quotes and unsigned transactions across 19 on-chain venue families for your own wallet to sign. An agent with only a Solana keypair can sign up, read its API key, add the free Quote plan and buy a plan over HTTPS, with no browser or email. Covers sign-up, auth, every limit and price, every error with the action to take, and complete JavaScript clients. Use it to get a Solana API key, read Solana state, subscribe to accounts, slots, logs or signatures, stream transactions, or get a route quote and an unsigned transaction."
 ---
 
 # carbium services (Solana node API)
@@ -41,7 +41,7 @@ No key yet? An agent needs only a Solana keypair, no browser and no inbox: follo
 9. gRPC: DEV, BUSINESS or PRO keys only (FREE is refused). Put the whole filter set in the first request, ping every 10 s, raise the receive limit to 64 MiB, and seed state over RPC first (no startup snapshot). Follow wallets with `transactions.accountInclude`, not `accounts`.
 10. Quote, then call `swap` within 30 s. `swap` returns one unsigned transaction (v0; v1 when the quote asked `txVersion: 1`): sign it as `user_pubkey` only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` 0.1.5 or later return no reason; a `fee_payer` build: given `feePayer`, 0.1.6 or later), never modify it, send it with `skipPreflight: true`, confirm with `getSignatureStatuses`. On expiry or an on-chain slippage failure (`Custom:6004`), quote again.
 11. Quote-plane amounts are decimal strings in base units: use `BigInt`. Any `platformFee` or `integratorFee` is already inside `destAmountOut` and `minAmountOut`.
-12. Refused calls cost 0 credits but still spend rate cells: never loop on a 4xx. The exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills them, and a failed preflight send keeps its 75 credits. A 402 (`-32002 credits exhausted`) means the remaining credits cannot cover the call (for a `getTransactionsForAddress` walk, its worst case): stop, and renew or buy a plan on the dashboard. WebSocket and gRPC also bill 20 credits per MiB streamed.
+12. Refused calls cost 0 credits but still spend rate cells: never loop on a 4xx. The exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills them, and a failed preflight send keeps its 1 credit. A 402 (`-32002 credits exhausted`) means the remaining credits cannot cover the call (for a `getTransactionsForAddress` walk, its worst case): stop, and renew or buy a plan on the dashboard. WebSocket and gRPC also bill 20 credits per MiB streamed.
 13. When you report a problem, quote `x-request-id` (RPC) or `x-subscription-id` (gRPC).
 
 ## Endpoints and auth
@@ -100,11 +100,11 @@ Response headers to use:
 2. HTTP 200 with `error` is a method-level answer. Agave, the door's local index, or a door policy produced it.
 3. `error.data.reason` is UPPER_SNAKE on door refusals, lower case on quote refusals. With `error.data.retryable: true`, waiting can change the answer. With `false`, it cannot: fix the request or stop.
 4. Seven codes collide with agave's numbering (`-32001`, `-32002`, `-32004`, `-32005`, `-32010`, `-32011`, `-32012`). Tell them apart by HTTP status and `data.reason`, never by the code alone.
-5. Refusals and error answers cost 0 credits, with two exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills those calls (see History), and a `sendTransaction` whose preflight simulation failed keeps its 75 credits. Every admitted call spends rate cells, including one that errors.
+5. Refusals and error answers cost 0 credits, with two exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills those calls (see History), and a `sendTransaction` whose preflight simulation failed keeps its 1 credit. Every admitted call spends rate cells, including one that errors.
 
 ### Method catalogue: what is served and how
 
-Cells are the admission charge against your rate bucket. Credits are the billing charge: each method's base weight plus 5 credits for each blocking permit it holds; token scans add a charge per row, and a `getTransactionsForAddress` walk one per upstream call (their rows below). Req/s = the plan's cells/s ÷ the method's cells (floored). Rates are per ACCOUNT: all of an account's keys share one bucket per class.
+Cells are the admission charge against your rate bucket. Credits are the billing charge: each method's weight; token scans add 1 per row past 20, and a `getTransactionsForAddress` walk 1 per upstream call (their rows below). Req/s = the plan's cells/s ÷ the method's cells (floored). Rates are per ACCOUNT: all of an account's keys share one bucket per class.
 
 | Methods | Cells per call | FREE | DEV | BUSINESS | PRO (req/s per account) |
 |---|---|---|---|---|---|
@@ -121,7 +121,7 @@ Cells are the admission charge against your rate bucket. Credits are the billing
 | sendTransaction with preflight | 70 | 0.071 | 0.428 | 1.4 | 7.1 |
 | simulateTransaction | 50 | 0.5 | 1.2 | 1.5 | 5 |
 | getProgramAccounts (provisioned program) | 500 | 0.004 | 0.03 | 50 | 100 |
-| getTokenAccountsByOwner getTokenAccountsByDelegate | 200 | 0.01 | 0.075 | 125 | 250 |
+| getTokenAccountsByOwner getTokenAccountsByDelegate getTokenLargestAccounts | 200 | 0.01 | 0.075 | 125 | 250 |
 | getLargestAccounts getSupply | 200 | 0.005 | 0.005 | 100 | 250 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions getTokenAccounts | 1 | 3 | 15 | 75 | 150 |
 
@@ -130,25 +130,26 @@ Where each method is served and what it costs in credits:
 | Method(s) | Served by | Credits per call |
 |---|---|---|
 | getHealth getVersion getSlot getBlockHeight getEpochInfo getBalance getLatestBlockhash isBlockhashValid getMinimumBalanceForRentExemption getGenesisHash getAgGenesisCert getIdentity getTransactionCount getBlockCommitment getFeeForMessage getStakeMinimumDelegation getInflationGovernor getInflationRate getEpochSchedule getSlotLeader getHighestSnapshotSlot getMaxRetransmitSlot getMaxShredInsertSlot minimumLedgerSlot getFirstAvailableBlock | door cache (150 ms per-slot TTL, 1 s near-constant TTL) or validator | 1 |
-| getSignatureStatuses getRecentPerformanceSamples getRecentPrioritizationFees getBlockProduction getBlockTime getPriorityFeeEstimate qn_estimatePriorityFees | validator / door | 5 |
-| getLeaderSchedule getSlotLeaders | validator (1 permit) | 10 |
-| getInflationReward | validator (1 permit) | 55 |
-| history getSignatureStatuses | validator (1 permit) | 10 a signature + 5 |
-| getVoteAccounts | validator, cached 150 ms | 5 |
-| getClusterNodes | validator, cached 1 s | 5 |
-| getAccountInfo getTokenAccountBalance getTokenSupply | local hot index for write-hot accounts, otherwise validator (1 permit) | 15 |
-| getMultipleAccounts | same as above; 10 cells per pubkey | 10 per pubkey + 5 |
-| getBlocks getBlocksWithLimit | validator (1 permit) | 55 |
-| getSignaturesForAddress | our own address index (up to 30 days), otherwise validator (1 permit) | 55 |
-| getTransaction | validator (1 permit) | 55 |
-| getTransactionsForAddress | validator (1 permit) | 55 for one descending page of signatures with no filter; any other call is a walk, 55 plus 50 per upstream call after the first (see History) |
-| getBlock | validator (getBlock pool, 2 node-wide) | 70 |
-| sendTransaction `skipPreflight: true` | validator, no permit | 20 |
-| sendTransaction with preflight | validator (compute permit) | 75 |
-| simulateTransaction | validator (compute permit) | 55 |
-| getProgramAccounts (provisioned program) | local program index | 505 |
-| getTokenAccountsByOwner / ByDelegate | local token index | 205 for up to 20 rows, then +10 per row (max 100,005) |
-| getSupply getLargestAccounts | door aggregate cache only | 200 |
+| getSignatureStatuses getRecentPerformanceSamples getRecentPrioritizationFees getBlockProduction getBlockTime getPriorityFeeEstimate qn_estimatePriorityFees | validator / door | 1 |
+| getLeaderSchedule getSlotLeaders | validator (1 permit) | 1 |
+| getInflationReward | validator (1 permit) | 10 |
+| history getSignatureStatuses | validator (1 permit) | 1 a signature |
+| getVoteAccounts | validator, cached 150 ms | 1 |
+| getClusterNodes | validator, cached 1 s | 1 |
+| getAccountInfo getTokenAccountBalance getTokenSupply | local hot index for write-hot accounts, otherwise validator (1 permit) | 1 |
+| getMultipleAccounts | same as above; 10 cells per pubkey | 1 per pubkey |
+| getBlocks getBlocksWithLimit | validator (1 permit) | 1 |
+| getSignaturesForAddress | our own address index (up to 30 days), otherwise validator (1 permit) | 1 |
+| getTransaction | validator (1 permit) | 1 |
+| getTransactionsForAddress | validator (1 permit) | 1 for one descending page of signatures with no filter; any other call is a walk, 1 plus 1 per upstream call after the first (see History) |
+| getBlock | validator (getBlock pool, 2 node-wide) | 10 |
+| sendTransaction `skipPreflight: true` | validator, no permit | 1 |
+| sendTransaction with preflight | validator (compute permit) | 1 |
+| simulateTransaction | validator (compute permit) | 1 |
+| getProgramAccounts (provisioned program) | local program index | 10 |
+| getTokenAccountsByOwner / ByDelegate | local token index | 1 for up to 20 rows, then +1 per row (max 9,981) |
+| getTokenLargestAccounts | local token index, every account of the mint | 10 |
+| getSupply getLargestAccounts | door aggregate cache only | 10 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions | our own DAS index | 1 |
 | getTokenAccounts (the DAS method) | local token index | 1 |
 
@@ -162,7 +163,6 @@ Bursts: each class bucket holds max(1,024 cells, one second of the plan's rate),
 |---|---|---|
 | `requestAirdrop` | 200 `-32601` `method not served`, reason `METHOD_NOT_SERVED` | Mainnet only, no faucet. Stop. |
 | `getProgramAccountsV2` | 200 `-32601` `method not served` | Use `getProgramAccounts` with filters. There is no pagination cursor. |
-| `getTokenLargestAccounts` | 200 `-32601` `method not served` | Not served on any plane. Do not emulate it with an unfiltered scan. |
 | DAS proof and signature methods (`getAssetProof`, `getAssetProofBatch`, `getAssetProofs`, `getAssetSignatures`, `getSignaturesForAsset`) | 200 `-32601` `method not found`, reason `UNKNOWN_METHOD` | Not served: compressed NFTs are not indexed, so there is no proof or asset signature list to give. A final answer that costs nothing; do not retry or loop over them. |
 | Compressed NFTs (Bubblegum) | absent from every DAS answer | Not indexed. No DAS method returns them; do not page looking for them. |
 | Any unknown name | 200 `-32601` `method not found`, reason `UNKNOWN_METHOD` | Check the spelling. The answer is final and costs nothing, so retrying the same name never changes it. |
@@ -175,20 +175,21 @@ Vendor-compatible extras that ARE served (single requests only):
 - Both fee methods read what transactions paid in recent slots from this door's own stream of every landed transaction, never the validator; while that stream holds no finished slot (a few seconds after a restart) or has sent nothing for 5 s, they answer 503 `-32011` at 0 credits. Bad params get 400 `-32602` with one of these messages: `params must be an object, or a one-element array holding one`, `accountKeys must be at most 128 base58 32-byte pubkeys`, `priorityLevel must be Min, Low, Medium, High, VeryHigh or UnsafeMax`, `this method is not batchable`.
 - `getTransactionsForAddress` (Helius shape): see History.
 
-### Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate
+### Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts
 
 Rules:
 - Send scans as single requests. In a batch they get 400 `-32600` `scan index method is not batchable; send it as a single request` (`SCAN_NOT_BATCHABLE`).
-- Always set `encoding` to `base64`, `base64+zstd` or `jsonParsed`. With base58, any account over 128 bytes (every 165-byte token account, for example) gets 200 `-32600` `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.`
-- A result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging.
+- In getProgramAccounts and the two token account scans, always set `encoding` to `base64`, `base64+zstd` or `jsonParsed`. With base58, any account over 128 bytes (every 165-byte token account, for example) gets 200 `-32600` `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.`
+- A getProgramAccounts or token account scan result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging.
 - Program index lag: 429 `-32010` `scan index temporarily unavailable, retry`, reason `CHOT_INDEX_UNAVAILABLE`, `retryable: true`, `retry-after-ms: 100`. Retry with exponential backoff (100 ms, 200, 400 ... capped at 5 s) for up to about 6 tries, then surface the error.
 
-Accepted config keys (anything else is dropped silently, as agave does):
+Accepted config keys (on the first three, anything else is dropped silently, as agave does):
 
 | Method | Config keys |
 |---|---|
 | getProgramAccounts `[programId, config]` | `commitment`, `encoding`, `dataSlice {offset, length}` (both integers, both required), `minContextSlot`, `filters`, `withContext` |
 | getTokenAccountsByOwner/ByDelegate `[owner\|delegate, filter, config]` | `filter` = exactly one of `{"mint": <pubkey>}` or `{"programId": <pubkey>}`. Config keys: `commitment`, `encoding`, `dataSlice`, `minContextSlot`. The answer always carries `context`. |
+| getTokenLargestAccounts `[mint, config?]` | Config key: `commitment` only (`processed`, `confirmed` or `finalized`); any other key gets 501 `-32004`. The exact top 20 token accounts of a mint with up to 80,000 of them, ranked after every one is read, as agave ranks (amount, then address, descending; empty accounts fill a short list). A bigger mint may still answer; otherwise it gets a final 200 `-32012`, as an unknown mint does: page the holders with `getTokenAccounts`. A read past 3 s also answers `-32012`; a retry may succeed. |
 
 Filters (gPA): at most 4 entries in total, at most one `{"dataSize": n}`, and any number of `{"memcmp": {"offset": n, "bytes": "<string>", "encoding"?: "base58"|"base64"}}`. `bytes` must decode to 128 bytes or fewer, and the default encoding is base58.
 
@@ -210,7 +211,7 @@ Provisioned programs (served from the local index): `TokenkegQfeZyiNwAJbNbGKPFXC
 
 A scan the local index does not answer gets 200 `-32010` `this method is not served from the validator on this host; only the local index answers it`, or, for a program outside the validator's own index, `<program> excluded from account secondary indexes; this RPC method unavailable for key`. Do not retry; contact support to provision the program.
 
-Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 credits per extra row (10,000 rows = 100,005 credits). The extra is taken before the body is sent. If the account cannot cover it, the call gets 402 `-32002` `credits exhausted` unserved, and the base charge is refunded; when this node has not loaded enough of the account's credits yet, it gets 429 `CREDITS_PENDING` the same way: wait `retry-after-ms` and send it again.
+Token scans are billed by rows: 1 credit covers the first 20 rows, then 1 credit per extra row (10,000 rows = 9,981 credits). The extra is taken before the body is sent. If the account cannot cover it, the call gets 402 `-32002` `credits exhausted` unserved, and the base charge is refunded; when this node has not loaded enough of the account's credits yet, it gets 429 `CREDITS_PENDING` the same way: wait `retry-after-ms` and send it again.
 
 ### getSupply and getLargestAccounts (aggregate cache)
 
@@ -238,7 +239,7 @@ Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 cre
   - Result: `{"data":[...], "paginationToken": <string|null>, "historyFloor": <slot>}`. `historyFloor` is the ledger floor, as `getFirstAvailableBlock` reads it, and is left out when the door has not read it within the last 2 minutes. `paginationToken: null` means done. Pass a non-null token back to get the next page.
   - In `full` mode, rows are `{slot, transactionIndex, blockTime, transaction, meta, version}`, and `droppedRows` counts bodies that could not be fetched.
   - One call examines at most 25,000 signatures (`limit` with a token filter) and stops paging after 45 s (in `full` mode its body fetch can run to 67.5 s), then answers what it found, which can be fewer rows than `limit` or none, with a live `paginationToken`. Keep paging until `paginationToken` is null.
-  - Price: one descending page of signatures with no filter is one upstream call, 55 credits. Any other call (`transactionDetails: "full"`, `sortOrder: "asc"` or any filter) is a walk: 55 credits plus 50 for each upstream call after the first that answers (each page of up to 1,000 signatures, and each transaction fetched for `full` or a token filter). The door holds the walk's worst case before its first call and gives back the unused part: 25 pages for an ascending walk, or for one with a slot, blockTime or status filter but no token filter (otherwise 1 page), plus one fetch per row of `limit` for `full` or a token filter, so 1,255 credits for 25 pages and up to 51,255 at `limit` 1000. An account whose credits cannot cover that worst case gets 402 `credits exhausted`, unserved: lower `limit` when the walk fetches bodies, otherwise buy a plan or upgrade. A 429 `CREDITS_PENDING` means this node has not loaded the credits yet: wait `retry-after-ms` and send it again.
+  - Price: one descending page of signatures with no filter is one upstream call, 1 credit. Any other call (`transactionDetails: "full"`, `sortOrder: "asc"` or any filter) is a walk: 1 credit plus 1 for each upstream call after the first that answers (each page of up to 1,000 signatures, and each transaction fetched for `full` or a token filter). The door holds the walk's worst case before its first call and gives back the unused part: 25 pages for an ascending walk, or for one with a slot, blockTime or status filter but no token filter (otherwise 1 page), plus one fetch per row of `limit` for `full` or a token filter, so 25 credits for 25 pages and up to 1,025 at `limit` 1000. An account whose credits cannot cover that worst case gets 402 `credits exhausted`, unserved: lower `limit` when the walk fetches bodies, otherwise buy a plan or upgrade. A 429 `CREDITS_PENDING` means this node has not loaded the credits yet: wait `retry-after-ms` and send it again.
   - `sortOrder: "asc"` without a lower slot bound gets 200 `-32602` `sortOrder "asc" requires a lower slot bound (filters.slot.gte, .gt or .eq): ...`.
   - `sortOrder: "asc"` with a token filter (`filters.tokenAccounts` or `filters.tokenTransfer`) gets 200 `-32602` `sortOrder "asc" is not supported with a token filter ...` and costs 0 credits. Page descending instead.
   - An ascending walk that cannot reach its slot floor within 45 s or 25,000 signatures, or meets a page the validator does not answer, gets 200 `-32602` `this ascending walk did not reach its slot floor: ...` and is billed for the upstream calls it made. Raise `filters.slot.gte` and send it again (with `filters.slot.eq`, page descending instead); never resend it unchanged.
@@ -255,16 +256,16 @@ Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 cre
 
 - At most 100 elements; the whole batch's cells are charged in one check.
 - Any element that is refused refuses the whole batch: every element comes back with the same error and its own `id`. Upstream method errors stay per element.
-- At most 2 elements per batch may hold a validator permit: `getAccountInfo`, `getMultipleAccounts`, `getTokenAccountBalance`, `getTokenSupply`, `getTransaction`, `getSignaturesForAddress`, `getTransactionsForAddress`, `getBlocks`, `getBlocksWithLimit`, `getLeaderSchedule`, `getSlotLeaders`, `getInflationReward` and a history `getSignatureStatuses`. A third returns 429 `-32005` `blocking-slot capacity exceeded: external pool` (`SLOT_CAP_EXCEEDED`, `retryable: true`). In a batch it is permanent: split the batch.
-- Never batch: `getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`, `getSupply`, `getLargestAccounts`, `getTransactionsForAddress`, `getPriorityFeeEstimate`, `qn_estimatePriorityFees`, `quote`, `swap`, `prices`, `health`.
+- At most 2 elements per batch may hold a validator permit: `getAccountInfo`, `getMultipleAccounts`, `getTokenAccountBalance`, `getTokenSupply`, `getTransaction`, `getSignaturesForAddress`, `getTransactionsForAddress`, `getBlocks`, `getBlocksWithLimit`, `getLeaderSchedule`, `getSlotLeaders`, `getInflationReward` and a history `getSignatureStatuses`. A batch with a third is refused whole with 400 `-32600` `a batch holds at most 2 calls that need a validator permit; split it` (`BATCH_PERMIT_CAP`, `retryable: false`): split the batch. The same answer, with its own message, meets a batch with more than 1 call that needs a compute permit (`simulateTransaction`, `sendTransaction` with preflight) or more than 2 `getBlock` calls.
+- Never batch: `getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`, `getTokenLargestAccounts`, `getSupply`, `getLargestAccounts`, `getTransactionsForAddress`, `getPriorityFeeEstimate`, `qn_estimatePriorityFees`, `quote`, `swap`, `prices`, `health`.
 
 ### Sending and simulating
 
 - `sendTransaction [base64Tx, {encoding: "base64", skipPreflight, preflightCommitment, maxRetries, minContextSlot}]`. Both v0 and v1 transactions are accepted (v1 can be up to 4,096 bytes).
-- `skipPreflight: true` costs 20 credits and has the higher send rate. Preflight costs 75 credits, allows one in flight per key, and shares a node-wide compute pool. A failed preflight answers 200 `-32002` `Transaction simulation failed: ...` with agave's `data` (`err`, `logs`, `unitsConsumed`) and keeps its 75 credits, as `simulateTransaction` bills the same failure. That `data` has no `reason`, which tells it apart from the door's 402.
+- `skipPreflight: true` costs 1 credit and has the higher send rate. Preflight also costs 1 credit, allows one in flight per key, and shares a node-wide compute pool. A failed preflight answers 200 `-32002` `Transaction simulation failed: ...` with agave's `data` (`err`, `logs`, `unitsConsumed`) and keeps its 1 credit, as `simulateTransaction` bills the same failure. That `data` has no `reason`, which tells it apart from the door's 402.
 - The door forwards a send exactly once, with no retries, and the upstream write deadline is 30 s. On 502, 503 or 504 after a send, the transaction may already have landed. Do not re-sign. Poll `getSignatureStatuses`, and resend the SAME signed bytes (same signature, which cannot execute twice) until `getBlockHeight` passes the blockhash's `lastValidBlockHeight`. Only then build a new transaction with a fresh blockhash.
-- `simulateTransaction [base64Tx, {encoding: "base64", sigVerify, replaceRecentBlockhash, commitment, accounts, innerInstructions}]` costs 55 credits. One is in flight per key, and simulations are limited node-wide (a heavy pool shared by all customers), so 429 `HEAVY_CLASS_LIMITED` can happen at low volume: honor `retry-after-ms`. An undecodable transaction gets 200 `-32602` `failed to deserialize solana_transaction::versioned::VersionedTransaction: ...`.
-- Confirming: `getSignatureStatuses [[sig, ...]]` (5 credits per call, up to 256 signatures) returns `confirmationStatus` `processed`/`confirmed`/`finalized` and `err`. Or use `signatureSubscribe` on WSS. Get a blockhash with `getLatestBlockhash [{commitment: "confirmed"}]` (1 credit, cached 150 ms).
+- `simulateTransaction [base64Tx, {encoding: "base64", sigVerify, replaceRecentBlockhash, commitment, accounts, innerInstructions}]` costs 1 credit. One is in flight per key, and simulations are limited node-wide (a heavy pool shared by all customers), so 429 `HEAVY_CLASS_LIMITED` can happen at low volume: honor `retry-after-ms`. An undecodable transaction gets 200 `-32602` `failed to deserialize solana_transaction::versioned::VersionedTransaction: ...`.
+- Confirming: `getSignatureStatuses [[sig, ...]]` (1 credit per call, up to 256 signatures) returns `confirmationStatus` `processed`/`confirmed`/`finalized` and `err`. Or use `signatureSubscribe` on WSS. Get a blockhash with `getLatestBlockhash [{commitment: "confirmed"}]` (1 credit, cached 150 ms).
 - Fees: `getRecentPrioritizationFees [[writableAccounts]]`, `getPriorityFeeEstimate`, or `qn_estimatePriorityFees`. All are in micro-lamports per compute unit.
 - 0-RTT: when a send or simulate arrives as TLS early data, the door answers 425 `-32600` `early data not permitted for non-idempotent method`. Resend after the handshake completes.
 
@@ -304,6 +305,7 @@ Door refusals (admission). Every one carries `error.data.reason` and `retryable`
 | 401 | -32001 | `api key disabled; contact support` | KEY_BANNED | Contact support. Stop. |
 | 400 | -32600 | `malformed json-rpc body` / `params before method` / `duplicate method key` / `method beyond position cap` / `batch exceeds the cardinality cap` | MALFORMED_BODY / PARAMS_BEFORE_METHOD / DUPLICATE_METHOD_KEY / METHOD_POSITION_CAP / BATCH_TOO_LARGE | Fix the body. |
 | 400 | -32600 | `scan index method is not batchable; send it as a single request` / `quote is not batchable` | SCAN_NOT_BATCHABLE / QUOTE_NOT_BATCHABLE | Send it single. |
+| 400 | -32600 | `a batch holds at most 2 calls that need a validator permit; split it` / `a batch holds more calls that need a compute permit than one key may run at once; split it` / `a batch holds more getBlock calls than the door runs at once; split it` | BATCH_PERMIT_CAP | Split the batch: in each, at most 2 calls that need a validator permit, 1 that needs a compute permit and 2 `getBlock`. |
 | 200 | -32601 | `method not found` / `method not served` | UNKNOWN_METHOD / METHOD_NOT_SERVED | Stop. Do not probe. |
 | 200 | -32010 | `program not provisioned for scan; contact support to request provisioning for this program` | PROGRAM_NOT_PROVISIONED / CLASSIC_SPL_SCAN | Add a mint/programId filter (token scans), or ask support. Do not retry. |
 | 402 | -32002 | `credits exhausted` | CREDITS_EXHAUSTED | Do not retry: buy a plan or upgrade. |
@@ -311,7 +313,7 @@ Door refusals (admission). Every one carries `error.data.reason` and `retryable`
 | 403 | -32050 | `module not enabled for this account` | MODULE_NOT_ENABLED | Quote/swap/prices/health need the quote module. Add it with `POST https://carbium.sh/v1/modules/quote`, your session or a Full control account API key, and the JSON body `{"plan": "free"}` (the free plan), or on the dashboard's MODULES page. |
 | 429 | -32005 | `rate limit exceeded` | RATE_LIMITED | Wait `retry-after-ms` plus jitter. |
 | 429 | -32005 | `heavy-class rate limit exceeded` | HEAVY_CLASS_LIMITED | Wait `retry-after-ms`. Shared with other customers for simulate. |
-| 429 | -32005 | `blocking-slot capacity exceeded: <external\|compute\|scan\|get_block> pool`, `scan-index lane capacity exceeded: chot_lane`, `DAS lane capacity exceeded: das_lane` | SLOT_CAP_EXCEEDED | Lower your concurrency and retry after 100 ms. Split a batch with more than 2 permit methods. |
+| 429 | -32005 | `blocking-slot capacity exceeded: <external\|compute\|scan\|get_block> pool`, `scan-index lane capacity exceeded: chot_lane`, `DAS lane capacity exceeded: das_lane` | SLOT_CAP_EXCEEDED | Lower your concurrency and retry after 100 ms. |
 | 429 | -32005 | `overloaded` | LOAD_SHED | Back off 1 to 5 s. |
 | 429 | -32005 | `free tier limit for your network reached: ...` | FREE_SUBNET_LIMITED | FREE plan, or quote calls on the free quote plan: every free caller on your network shares one budget. Wait `retry-after-ms`, or upgrade (the quote plan, for quote calls). |
 | 429 | -32005 | `free tier at capacity on this node: ...` | FREE_TIER_BUSY | FREE plan, or quote calls on the free quote plan: all free traffic shares one budget. Wait `retry-after-ms`, or upgrade (the quote plan, for quote calls). |
@@ -796,9 +798,9 @@ There are two charges, both taken from the account's credit balance:
 
 | Subscribe | Credits |
 |---|---|
-| `slotSubscribe`, `rootSubscribe`, `signatureSubscribe` | 5 |
-| `accountSubscribe`, `slotsUpdatesSubscribe`, `logsSubscribe` with `{"mentions":[…]}` | 25 |
-| `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 200 |
+| `slotSubscribe`, `rootSubscribe`, `signatureSubscribe` | 1 |
+| `accountSubscribe`, `slotsUpdatesSubscribe`, `logsSubscribe` with `{"mentions":[…]}` | 1 |
+| `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 10 |
 | `priceSubscribe` | 0 (its bytes are billed as above) |
 
 Not charged:
@@ -817,15 +819,15 @@ Commitment values accepted: `processed`, `confirmed`, `finalized`. The legacy na
 
 | Subscribe / Unsubscribe | Notification `method` | params | Options (in `params[1]`) | Credits |
 |---|---|---|---|---|
-| `accountSubscribe` / `accountUnsubscribe` | `accountNotification` | `[pubkey, opts?]` | `commitment`, `encoding` (`base64`, `base58`, `binary`, `jsonParsed`, `base64+zstd`), `dataSlice` `{offset,length}` (not with `jsonParsed`) | 25 |
-| `programSubscribe` / `programUnsubscribe` | `programNotification` | `[programId, opts?]` | `commitment`, `encoding`, `dataSlice`, `filters` (at most 4) | 200 |
-| `logsSubscribe` / `logsUnsubscribe` | `logsNotification` | `["all" \| "allWithVotes" \| {"mentions":[one address]}, opts?]` | `commitment` only | 25 mentions, 200 all |
-| `signatureSubscribe` / `signatureUnsubscribe` | `signatureNotification` | `[signature, opts?]` | `commitment`; `enableReceivedNotification` only `false` | 5 |
-| `slotSubscribe` / `slotUnsubscribe` | `slotNotification` | none, or `[]` | none | 5 |
-| `rootSubscribe` / `rootUnsubscribe` | `rootNotification` | none, or `[]` | none | 5 |
-| `slotsUpdatesSubscribe` / `slotsUpdatesUnsubscribe` | `slotsUpdatesNotification` | none, or `[]` | none | 25 |
+| `accountSubscribe` / `accountUnsubscribe` | `accountNotification` | `[pubkey, opts?]` | `commitment`, `encoding` (`base64`, `base58`, `binary`, `jsonParsed`, `base64+zstd`), `dataSlice` `{offset,length}` (not with `jsonParsed`) | 1 |
+| `programSubscribe` / `programUnsubscribe` | `programNotification` | `[programId, opts?]` | `commitment`, `encoding`, `dataSlice`, `filters` (at most 4) | 10 |
+| `logsSubscribe` / `logsUnsubscribe` | `logsNotification` | `["all" \| "allWithVotes" \| {"mentions":[one address]}, opts?]` | `commitment` only | 1 mentions, 10 all |
+| `signatureSubscribe` / `signatureUnsubscribe` | `signatureNotification` | `[signature, opts?]` | `commitment`; `enableReceivedNotification` only `false` | 1 |
+| `slotSubscribe` / `slotUnsubscribe` | `slotNotification` | none, or `[]` | none | 1 |
+| `rootSubscribe` / `rootUnsubscribe` | `rootNotification` | none, or `[]` | none | 1 |
+| `slotsUpdatesSubscribe` / `slotsUpdatesUnsubscribe` | `slotsUpdatesNotification` | none, or `[]` | none | 1 |
 | `priceSubscribe` / `priceUnsubscribe` | `priceNotification` | none, `[]`, or `[{"mints":[...]}]` with 1 to 1,000 mints | none | 0; needs the quote module, see [Quote and router](https://carbium.sh/skill/quote.md) |
-| `blockSubscribe` / `blockUnsubscribe` | `blockNotification` | `["all" \| {"mentionsAccountOrProgram": pubkey}, opts?]` | `commitment` (`confirmed`/`finalized` only, default `finalized`), `encoding` (`json` default, `base64`, `base58`), `transactionDetails` (`full` default, `signatures`, `none`), `showRewards` (default `true`), `maxSupportedTransactionVersion` | 200 |
+| `blockSubscribe` / `blockUnsubscribe` | `blockNotification` | `["all" \| {"mentionsAccountOrProgram": pubkey}, opts?]` | `commitment` (`confirmed`/`finalized` only, default `finalized`), `encoding` (`json` default, `base64`, `base58`), `transactionDetails` (`full` default, `signatures`, `none`), `showRewards` (default `true`), `maxSupportedTransactionVersion` | 10 |
 | `getVersion` | (reply only) | none | none | 0 |
 
 Option rules:
@@ -892,8 +894,8 @@ whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc    Orca Whirlpool
 ww3st35u7nDFdAypP8nXjyCQy9cUMp9i1cuAJq2JKgL
 ```
 
-- `accountSubscribe` is **accepted for any address but notifies only for accounts the stream carries**: accounts owned by the programs above; accounts owned by these programs, which `programSubscribe` refuses: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`; the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory; System accounts closing to 0 lamports; and System, Stake and Vote accounts holding more than 1,000,000 SOL. For an account outside that set (a plain SOL wallet, an account owned by an uncovered program), the subscribe is acked, **no notification arrives**, and its 25 credits are refunded when the subscription closes. Measured: an account owned by `T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt` changed lamports twice within 8 s over RPC and sent nothing in 15 s over WS.
-- To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (25 credits; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
+- `accountSubscribe` is **accepted for any address but notifies only for accounts the stream carries**: accounts owned by the programs above; accounts owned by these programs, which `programSubscribe` refuses: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`; the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory; System accounts closing to 0 lamports; and System, Stake and Vote accounts holding more than 1,000,000 SOL. For an account outside that set (a plain SOL wallet, an account owned by an uncovered program), the subscribe is acked, **no notification arrives**, and its 1 credit is refunded when the subscription closes. Measured: an account owned by `T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt` changed lamports twice within 8 s over RPC and sent nothing in 15 s over WS.
+- To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (1 credit; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
 
 ### blockSubscribe
 
@@ -911,7 +913,7 @@ Assembled by the server from the transaction stream; not a validator passthrough
 
 ### signatureSubscribe semantics
 
-- You get one notification at the requested commitment, `{"context":{"slot":N},"value":{"err":null}}`. Then the server ends the subscription and frees its slot. The 5 credits stay charged.
+- You get one notification at the requested commitment, `{"context":{"slot":N},"value":{"err":null}}`. Then the server ends the subscription and frees its slot. The 1 credit stays charged.
 - `signatureUnsubscribe` on an ended or unknown id answers `{"error":{"code":-32602,"message":"Invalid subscription id."}}`. Treat this as success. Before the notification arrives, `signatureUnsubscribe` answers `true`.
 - `enableReceivedNotification: true` is refused (`-32602 "requested subscription option is not supported"`). There is no early `receivedSignature` frame.
 - Subscribe **before** you send the transaction. If you subscribe after it may already have landed, or after a reconnect, also call `getSignatureStatuses` over RPC: a notification is not guaranteed for a signature that confirmed before the subscription existed.
@@ -1293,16 +1295,16 @@ A heavy Subscribe on a plan whose number is 0 is refused `PERMISSION_DENIED` `he
 
 | Filter (TS key) | Fields that work | Subscribe credits | Heavy? |
 |---|---|---|---|
-| `slots` | `filterByCommitment`, `interslotUpdates` | 5 | no |
-| `accounts` with `account: [pubkeys]` | `account`, `filters` (`memcmp` {offset, bytes / base58 / base64}, `datasize`, `tokenAccountState`, `lamports` {eq / ne / lt / gt}), `nonemptyTxnSignature`, top-level `accountsDataSlice` | 25 | no |
-| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 200 | yes |
-| `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 200 | no |
-| `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 25 (5 if only `signature`) | no |
-| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` is accepted but delivers nothing: since Alpenglow, blocks carry no vote transactions | 200 | yes |
-| `transactionsStatus` | same shape as `transactions`, but each frame carries only status (slot, signature, isVote, index, err) | 25 (5 if only `signature`) | no |
-| `blocksMeta` | `{}` | 200 | no |
-| `blocks` | `accountInclude`, `includeTransactions`. A block frame carries only the transactions of the 9 on-chain liquidity programs listed below. `accounts` and `entries` arrive empty. | 200 | yes |
-| `entry` | `{}`. Very high volume: about 20,000 frames in 4 s at processed, measured. | 200 | yes |
+| `slots` | `filterByCommitment`, `interslotUpdates` | 1 | no |
+| `accounts` with `account: [pubkeys]` | `account`, `filters` (`memcmp` {offset, bytes / base58 / base64}, `datasize`, `tokenAccountState`, `lamports` {eq / ne / lt / gt}), `nonemptyTxnSignature`, top-level `accountsDataSlice` | 1 | no |
+| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 10 | yes |
+| `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 10 | no |
+| `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 1 | no |
+| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` is accepted but delivers nothing: since Alpenglow, blocks carry no vote transactions | 10 | yes |
+| `transactionsStatus` | same shape as `transactions`, but each frame carries only status (slot, signature, isVote, index, err) | 1 | no |
+| `blocksMeta` | `{}` | 10 | no |
+| `blocks` | `accountInclude`, `includeTransactions`. A block frame carries only the transactions of the 9 on-chain liquidity programs listed below. `accounts` and `entries` arrive empty. | 10 | yes |
+| `entry` | `{}`. Very high volume: about 20,000 frames in 4 s at processed, measured. | 10 | yes |
 
 A bare transaction filter with nothing set (`{}`, or every field empty) is refused. Name at least one account, a signature, or set `vote`/`failed`.
 
@@ -1387,9 +1389,9 @@ The subscribe charge depends on the heaviest filter in the request:
 
 | Subscribe class | Shapes | Credits |
 |---|---|---|
-| slot | `slots` only; `transactions`/`transactionsStatus` with only `signature` | 5 |
-| account | `accounts` with an `account` list (no owner); `transactions`/`transactionsStatus` with `accountInclude` or `accountRequired` | 25 |
-| program | any `accounts` filter with `owner`; `blocksMeta`; `entry`; `blocks`; a transaction firehose | 200 |
+| slot | `slots` only; `transactions`/`transactionsStatus` with only `signature` | 1 |
+| account | `accounts` with an `account` list (no owner); `transactions`/`transactionsStatus` with `accountInclude` or `accountRequired` | 1 |
+| program | any `accounts` filter with `owner`; `blocksMeta`; `entry`; `blocks`; a transaction firehose | 10 |
 
 - **Subscribe charge:** taken once at admission. A stream that delivers no data frame (nothing, or only pings and pongs) books 0 credits: the charge is refunded and its ping bytes are not billed. A `fromSlot` gap probe is the exception and keeps the charge.
 - **Egress:** 20 credits per MiB (1,048,576 bytes) of frames your client actually reads, counted as the protobuf bytes of each `SubscribeUpdate`, server pings and pongs included on a stream that delivers data. It is billed every second. Formula: `credits = floor(bytes × 20 / 1,048,576)`. Example: 10 MiB/s sustained ≈ 200 credits/s ≈ 720,000 credits/hour.
@@ -1576,12 +1578,12 @@ grpcurl -import-path ./proto -proto geyser.proto \
 - Use a DEV, BUSINESS or PRO key with the grpc scope, sent as `x-token`. Never use a FREE key, the key prefix, or `x-api-key`.
 - Put one complete request in the first message. To change filters, open a new stream and then close the old one.
 - Every `owner` must come from the covered list. For wallets (System-owned) use `transactions.accountInclude`, not `accounts`.
-- Use narrow shapes (`account` lists, `accountInclude`) for anything long-lived: they cost 25 credits, not 200, open on every paying plan and never count against the heavy limits.
+- Use narrow shapes (`account` lists, `accountInclude`) for anything long-lived: they cost 1 credit, not 10, open on every paying plan and never count against the heavy limits.
 - Seed state over RPC first. The stream sends no snapshot.
 - Ping every 10 s, read promptly, and set the max receive size to at least 64 MiB.
 - Retry only on RESOURCE_EXHAUSTED (except credits), UNAVAILABLE, CANCELLED, INTERNAL and a clean end. Start at 2 s, double up to 30 s, add jitter. Stop on UNAUTHENTICATED, PERMISSION_DENIED, INVALID_ARGUMENT and credit exhaustion.
 - On `gap: re-seed required`, reload state over RPC before trusting the stream again.
-- Budget egress at 20 credits per MiB read, plus the 5 / 25 / 200 subscribe fee.
+- Budget egress at 20 credits per MiB read, plus the 1 / 1 / 10 subscribe fee.
 
 ## Webhooks (a signed HTTPS POST per finalized transaction)
 
@@ -1743,7 +1745,7 @@ Rules an agent must follow:
 | `dst_mint` | base58 string | The output mint. Must differ from `src_mint`. |
 | `amount_in` | u64, as a JSON number or a decimal string | The input amount, in base units. Must be non-zero. Use a string above 2^53. |
 | `slippage_bps` | integer 0 to 5000 | Sets `minAmountOut`: 50 means 0.5%. Values above 5000 are refused. |
-| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 18 labels | Restricts the quote to these venue families, one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
+| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 18 labels | Restricts the quote to these venue families (any in the venue table but `sanctum-lst`), one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
 | `txVersion` (optional) | number, 0 or 1 | 0 (default): a v0 transaction with address lookup tables, at most 1,232 B. 1: a v1 transaction with every address inline (no lookup tables), at most 4,096 B, for routes v0 cannot fit. v1 lifts the byte limit, not the 64-account limit: a route that needs more than 64 accounts is refused in both versions. v1 is built for every family; it has not yet been landed on `r-cpmm`, `m-dbc` or `m-dbc-hook` routes. Any other value is refused: `-32602` `txVersion must be 0 or 1`. |
 | `swapTag` (optional) | number, 0 or 1 | 0 (default): the router picks its instruction's form. 1: the plain form: its data starts with tag `0x01` and has no middle block, and each middle token account is created by its own idempotent instruction, paid and owned by your wallet and left open. Route, price, fee and floor are the same. v0 only: with `txVersion: 1` the quote is refused `-32602` `the quote upstream refused the request` with `error.data.code` `swap_tag_format`. Any other value is refused: `-32602` `swapTag must be 0 or 1`. |
 | `maxAccounts` (optional) | number, 1 to 64 | Account cap: the transaction loads, or the router instruction lists, at most this many. Omitted: none, but 64 under `swapTag: 1`. Out of range, it is refused `-32602` `the quote upstream refused the request` with `error.data.code` `bad_max_accounts`; any value that is not a whole number is refused `-32602` `maxAccounts must be a whole number`. |
@@ -1777,6 +1779,7 @@ Wrapped SOL is `So11111111111111111111111111111111111111112`. Use it for SOL at 
 | `pancakeswap-v3` | PancakeSwap v3 |
 | `byreal` | Byreal CLMM |
 | `xmm` | Carbium xMM (SOL/USDC) |
+| `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg; dex cannot pin it |
 
 Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the engine serves, so `routePlan` can name a family you cannot pin yet.
 
@@ -1852,7 +1855,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | 400 | -32602 | `slippage_bps must be 0 to 5000` | Fix the slippage. |
 | 400 | -32602 | `params accepts only src_mint, dst_mint, amount_in, slippage_bps, txVersion, swapTag, maxAccounts, usd, xmm, user_pubkey, integrator_fee_bps (or fee_bps) with integrator_fee_account (or treasury), and one of dex or dexes` | Remove the extra params (other providers' `onlyDirectRoutes` and similar are refused). |
 | 400 | -32602 | `dex must be a venue-family label, or an array of them, matching [A-Za-z0-9._-]` | Fix the shape: 1 to 18 labels, each at most 32 characters. |
-| 400 | -32602 | `dex must name venue families: r-amm, r-cpmm, r-clmm, r-lpad, o-whirlpool, o-orca-v1, o-orca-v2, m-dlmm, m-damm, m-damm-v2, m-dbc, m-dbc-hook, pump-amm, pump-curve, pancakeswap-v3, manifest, byreal, xmm` | Use a label from the venue table. |
+| 400 | -32602 | `dex must name venue families: r-amm, r-cpmm, r-clmm, r-lpad, o-whirlpool, o-orca-v1, o-orca-v2, m-dlmm, m-damm, m-damm-v2, m-dbc, m-dbc-hook, pump-amm, pump-curve, pancakeswap-v3, manifest, byreal, xmm` | Use a label from the venue table other than `sanctum-lst`. |
 | 400 | -32602 | `send dex or dexes, not both` | Send one of them. |
 | 400 | -32602 | `send integrator_fee_bps or fee_bps, not both` / `send integrator_fee_account or treasury, not both` | Send one name for each value. |
 | 400 | -32602 | `txVersion must be 0 or 1` | Send 0, 1, or leave it out. |
@@ -1899,7 +1902,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | `no_way_back` | A route into SOL whose only pools (m-dlmm) cannot pay a leg's cost at this size or at any tenth of it. | Stop. |
 | `leg_one_way` | A non-SOL route whose leg back through SOL does not price. | Try another pair. The engine holds this answer for 2 s for the same mint, side and amount, so do not re-ask it inside 2 s. |
 | `pair_unknown` | No pool is known for this pair (`direct_why:"no_body"` is the common form). | Check the mints and try another pair. Retry no faster than every 30 s. |
-| `insufficient_liquidity` | The route's pools are too thin for this size: the trade would keep under 1 % of the small-size price. `max_amount_in`, when present, is the largest input that passes. | Ask again at or under `max_amount_in`, or stop. |
+| `insufficient_liquidity` | The route's pools are too thin for this size: at this size the quote would keep under 1 % of the small-size price. `max_amount_in`, when present, is the largest input that passes. | Ask again at or under `max_amount_in`, or stop. |
 | `no_candidate`, `hub_refused`, `hub_none_fits`, `hub_leg_too_wide`, `partner_no_liquidity`, `via_sol_unchained` | No path at this size right now. | Try a smaller `amount_in` once. Otherwise retry no faster than every 30 s, or stop. |
 | `first_hop_unfilled`, `tail_unfilled`, `curve_room_exceeded` | The route cannot fill this amount (`curve_room_exceeded`: the amount is more than the bonding curve has left before it completes). With SOL in, any part that fills is already served as a `partial` quote, so there `first_hop_unfilled` means no part filled, or the part that filled spends less SOL than the transaction's fee. | With SOL in, quote under 1/64 of this `amount_in` or stop for this pair. Otherwise quote a smaller `amount_in`. |
 | `transaction_too_large`, `legs_over_cap`, `trace_too_long` | The route does not fit in one transaction. `direct_why`, if sent, says why the direct route was not served. | Quote a smaller `amount_in`, or pin fewer families with `dex`. For `transaction_too_large`, also try `txVersion: 1`. |
@@ -1962,7 +1965,7 @@ Refusals the router names ride `-32093`, `error.data` `{status, code}`. Final at
 ### Signing, sending and confirming
 
 1. Decode `transaction` from base64 as a **VersionedTransaction (v0 or v1, the version the quote asked for)**. For v1 the wire order is the message, then the signatures, so sign it with a v1-capable SDK (web3.js 3.0, kit 8.4). Sign it with the `user_pubkey` keypair only, after checking it (`swapRefusals` and `swapBalanceRefusals` in `@carbium/sdk` 0.1.5 or later return no reason; they read v0 and v1 builds, and take `integrator: { account, bps }` when you asked a fee: they check the bps, not the account the fee is paid into; for a `fee_payer` build see Fee payer). Do not change the message, the blockhash or the instructions; if you do, the floor and the fee are no longer the quoted ones.
-2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 20 credits. Without `skipPreflight:true` the call is priced as a preflight send (70 cells) and runs slower.
+2. Send it with `sendTransaction`, on the same endpoint or through any other Solana RPC: `[base64, {"encoding":"base64","skipPreflight":true}]`. On this endpoint it costs 20 cells and 1 credit. Without `skipPreflight:true` the call is admitted as a preflight send (70 cells, still 1 credit) and runs slower.
 3. Confirm by polling `getSignatureStatuses([[sig]])` until `confirmationStatus` is `confirmed` or `finalized`, or until `err` is non-null. Alternatively, subscribe with `signatureSubscribe` over WSS (one notification, then the subscription closes). For full detail, call `getTransaction(sig, {"encoding":"base64","maxSupportedTransactionVersion":1,"commitment":"confirmed"})`.
 4. Expiry: while you are not confirmed, read `getBlockHeight({commitment:"confirmed"})`. Once it is above `lastValidBlockHeight`, make one last status check with `searchTransactionHistory:true`. If the transaction still has not landed, it never will. **Quote again**; do not re-sign the old message.
 5. Resending the *same signed bytes* before expiry is safe because it has the same signature and cannot execute twice. Never re-sign a rebuilt transaction while the first one might still land.
@@ -2016,7 +2019,7 @@ SOL in, so both fees come off the input: the result carries `"integratorFee":{"a
 
 ### `prices`
 
-The params are none, `{}`, or `{"mints":[...]}` with at most 64 base58 mints. The result is `{solUsd, builtUnix, priced, stale, noroute, total, rows}`. Each row is `[mint, priceUsd | null, tvlUsd, quoteMint]`. A mint the table does not carry is simply absent from `rows`; that is not an error. The table is periodic, not a per-call price oracle: rebuilt about every 20 s, cached for 10 s. Poll it on a timer and never call it once per quote, or take it pushed as it changes with `priceSubscribe` below. Errors:
+The params are none, `{}`, or `{"mints":[...]}` with at most 64 base58 mints. The result is `{solUsd, builtUnix, priced, stale, noroute, total, rows}`. Each row is `[mint, priceUsd | null, tvlUsd, quoteMint]`. A mint the table does not carry is simply absent from `rows`; that is not an error. The table is periodic, not a per-call price oracle: rebuilt about every 5 s, first served about 0.2 to 2 s after its build (`builtUnix`), and cached for 1 s. `total` is `priced` plus `stale`; `noroute` counts the tokens the table tracks that had no route at that rebuild, and those are not in `rows` or `total`. Poll it on a timer and never call it once per quote, or take it pushed as it changes with `priceSubscribe` below. Errors:
 
 | HTTP | code | message | What to do |
 |---|---|---|---|
@@ -2033,7 +2036,7 @@ The `prices` table pushed as it changes, on `wss://services.carbium.sh` with the
 - then `{"snapshot":false, rows}` with the changed rows only. A `null` price: no price now; `[mint, null, null, null]`: the mint left the table;
 - about once a minute the server re-reads the table, and that notification carries the header too.
 
-A price change reaches you about 0.1 to 1.3 s after the table's rebuild, about every 20 s (Raydium AMM tokens within about 2 s); a mint leaving the table, a price going null and a tvl or quoteMint change alone can wait for the next re-read. `quote` stays the price to trade on. It needs the quote module and the QUOTE scope. Streams at once per account, by quote plan: free 0, starter 1, pro 2, elite 5. The subscribe is free; its bytes bill at 20 credits per MiB (a rebuild can re-send most of the table, about 690 KB, so name your mints when you can). A reader too far behind to answer pings is closed `1001 no_pong` within about 330 s: give it a socket of its own. Losing the price source for 30 s closes the socket `1012 stream_gap_reseed_required`, with every subscription on it: reconnect and subscribe again.
+A price change reaches you about 0.1 to 1.3 s after the table's rebuild, about every 5 s (Raydium AMM tokens within about 2 s); a mint leaving the table, a price going null and a tvl or quoteMint change alone can wait for the next re-read. `quote` stays the price to act on. It needs the quote module and the QUOTE scope. Streams at once per account, by quote plan: free 0, starter 1, pro 2, elite 5. The subscribe is free; its bytes bill at 20 credits per MiB (a rebuild can re-send most of the table, about 690 KB, so name your mints when you can). A reader too far behind to answer pings is closed `1001 no_pong` within about 330 s: give it a socket of its own. Losing the price source for 30 s closes the socket `1012 stream_gap_reseed_required`, with every subscription on it: reconnect and subscribe again.
 
 | code | message | What to do |
 |---|---|---|
@@ -2060,7 +2063,7 @@ Each `quote`, `swap` and `prices` call is one quote (60 cells) against the accou
 
 - Concurrency: at most **8 quote-plane calls in flight per key** and 32 node-wide.
 - Free quote plan: the three free budgets in the 429 rows of `quote`: errors also apply; a paid quote plan has none.
-- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (55 credits, one in flight per key), are ordinary RPC and spend credits and RPC rate.
+- Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (1 credit, one in flight per key), are ordinary RPC and spend credits and RPC rate.
 
 ### Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
 
@@ -2221,7 +2224,7 @@ export async function signSwap(b64, keyPair, check, rpc) {
 - [ ] Treat `platformFee` and any `integratorFee` as already netted in `destAmountOut` / `minAmountOut`; do not subtract them again.
 - [ ] Respect `partial`: the transaction spends `srcAmountIn`, not what you asked for.
 - [ ] Read the HTTP status and `error.code` together; HTTP 200 can carry an `error`. Retry only 429, 503 and getTransactionsForAddress's `-32602` `the walk read no history`, with jittered backoff that honours `retry-after-ms`.
-- [ ] Do not poll `prices` per quote (10 s cache; `priceSubscribe` pushes it); do not gate `swap` calls on `health.canBuild`.
+- [ ] Do not poll `prices` per quote (1 s cache; `priceSubscribe` pushes it); do not gate `swap` calls on `health.canBuild`.
 - [ ] At most 8 quote-plane calls in flight per key.
 
 ## Cross-plane: key states, credits, limits, retry
@@ -2251,10 +2254,10 @@ RPC body shape: `{"jsonrpc":"2.0","id":<your id>,"error":{"code":-32001,"message
 
 - `402`, `-32002`, `"credits exhausted"`, reason `CREDITS_EXHAUSTED`, `retryable:false`, `Retry-After: 1`. A 402 means the account's remaining credits cannot cover the call. On WS the handshake does not check credits: a subscribe answers `-32002` inside the socket, and a live socket whose streamed bytes cannot be paid closes with **1008 `credits_exhausted`**. On gRPC it is `RESOURCE_EXHAUSTED` `credits exhausted` (`consumer_credits_exhausted` on an open stream): do not retry. On RPC and WS do not retry either (after a 1008 close, reconnect once after about 5 s): buy a plan or upgrade on the dashboard, or add credits to a running plan (each month of an RPC plan adds its credits, and a credits purchase adds 1, 2 or 5 times a month's credits while that plan runs; a Quote plan adds none). Near the end of a balance a node can answer 402 while the last credits sit reserved at other nodes; they return within minutes.
 - `429`, `-32005`, `"credits for this account are still loading on this node; retry after Retry-After"`, reason `CREDITS_PENDING`, `retryable:true`, `Retry-After: 1`, `retry-after-ms: 1000`. The account has credits, but this node has not loaded them yet (a new account's first calls, a burst that spent this node's share, or just after a node restart). It is not a 402: wait and send it again. On WS it is a subscribe reply `-32005` with `data.retryAfterMs` 1000, and the socket stays open; on gRPC it is `RESOURCE_EXHAUSTED` with that message and `retry-after: 1`. A live stream can end on it too: a WS socket closes `1013 credits_pending` (reconnect after about 1 s and re-subscribe), and a gRPC stream ends `UNAVAILABLE` with that message and `retry-after: 1` (resubscribe after it); the bytes already sent are billed.
-- Refused calls cost 0 credits, except a getTransactionsForAddress walk refused after it made upstream calls, which bills those calls, and a failed preflight send, which keeps its 75 credits.
+- Refused calls cost 0 credits, except a getTransactionsForAddress walk refused after it made upstream calls, which bills those calls, and a failed preflight send, which keeps its 1 credit.
 - What spends credits:
   - **RPC**: each method's credits, in the Credits column of the [RPC method catalogue](https://carbium.sh/skill/rpc.md). Token scans also bill per row returned, and a getTransactionsForAddress walk per upstream call it makes, as their catalogue rows show.
-  - **WS and gRPC**: 5 per slot/root/signature subscription, 25 per account/logs-mentions/slotsUpdates subscription (gRPC: an `accounts` filter with an `account` list, or a `transactions` filter narrowed by account), 200 per program/logs-all/block subscription (gRPC: an `accounts` filter with `owner`, `blocks`, `blocksMeta`, `entry` or a transaction firehose), plus 20 per MiB delivered. A gRPC stream that delivers no data books 0 credits.
+  - **WS and gRPC**: 1 per slot/root/signature subscription, 1 per account/logs-mentions/slotsUpdates subscription (gRPC: an `accounts` filter with an `account` list, or a `transactions` filter narrowed by account), 10 per program/logs-all/block subscription (gRPC: an `accounts` filter with `owner`, `blocks`, `blocksMeta`, `entry` or a transaction firehose), plus 20 per MiB delivered. A gRPC stream that delivers no data books 0 credits.
   - **Quote plane**: 0 credits; calls count against the account's quote plan. They are answered even when the account's credits are spent: a call that costs 0 credits is never refused for credits.
 
 ### Rate limits
@@ -2752,7 +2755,7 @@ Never, with any account API key: buy or upgrade a plan or a paid module; pay by 
 | `GET /v1/keys/load` | none | [{key_id, rps_current, class_rps}]: calls a second over the last 20 s for each live key, in all and per method class |
 | `GET /v1/usage/hourly` | none; ?from= and ?to= as RFC 3339 times, given together (the last 24 hours when left out; over 7 days is 400), ?key_id= | [{hour, key_id, method_class, calls, credits_charged, errors, resp_bytes}], kept 90 days; the newest hour can be two hours behind. Answers are kept 60 s |
 | `GET /v1/usage/latency` | none; the same ?from=, ?to= and ?key_id= | [{hour, key_id, method_class, calls, p50_ms, p95_ms, p99_ms}]: milliseconds with up to 3 decimals, kept 90 days. Answers are kept 60 s |
-| `GET /v1/usage/quote` | none; the same ?from=, ?to= and ?key_id= as GET /v1/usage | {hours_span, hours_known, unknown: [{from, to}], lines: [{method, upstream, calls, failed, refused, credits_charged, p50_ms, p99_ms}]}: one line per kind of quote, swap and prices call over the range; upstream tells a quote with USD values (cquote_usd), a gasless swap (swap_gasless) or the older GET quote address (cq1) apart, and "" is a call stopped before it reached a route. failed is answered but not ok, refused is stopped at the door, never both. Refusals are counted on a method's "" line; refused is null on a line where none is counted. p50_ms and p99_ms are milliseconds over answered calls, null when there are none. unknown lists the hours not counted yet (this hour among them); a number is never 0 for not known. A key_id that is not yours is 404. Answers are kept 60 s |
+| `GET /v1/usage/quote` | none; the same ?from=, ?to= and ?key_id= as GET /v1/usage | {hours_span, hours_known, unknown: [{from, to}], lines: [{method, upstream, calls, failed, refused, refused_by, credits_charged, resp_bytes, p50_ms, p99_ms}], peak, plan}: one line per kind of quote, swap, prices and health call; upstream cquote_usd is a quote in USD, swap_gasless a gasless swap, cq1 the old GET quote path, prices_stream the price stream (prices: opens; wsStreamBytes: bytes sent, credits also in WebSocket usage), "" a call stopped before a route. failed is answered but not ok, refused stopped at the door, never both; refusals are counted on a method's "" line (refused null elsewhere), refused_by by reason ({"rate": 3}), none named before 2026-12-10. p50_ms, p99_ms: ms over answered calls, else null. quote, swap and prices share the plan's rate: peak {rps, at, tried_rps, by_method} is the account's busiest second or null; plan {name, rps}. A peak up to twice rps is the burst; "rate" refusals mean the limit. unknown lists the hours not counted yet; a number is never 0 for not known. A key_id that is not yours is 404. Answers are kept 60 s |
 
 **the account · account:read**
 

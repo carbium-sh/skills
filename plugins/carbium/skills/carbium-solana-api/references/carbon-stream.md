@@ -80,16 +80,16 @@ A heavy Subscribe on a plan whose number is 0 is refused `PERMISSION_DENIED` `he
 
 | Filter (TS key) | Fields that work | Subscribe credits | Heavy? |
 |---|---|---|---|
-| `slots` | `filterByCommitment`, `interslotUpdates` | 5 | no |
-| `accounts` with `account: [pubkeys]` | `account`, `filters` (`memcmp` {offset, bytes / base58 / base64}, `datasize`, `tokenAccountState`, `lamports` {eq / ne / lt / gt}), `nonemptyTxnSignature`, top-level `accountsDataSlice` | 25 | no |
-| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 200 | yes |
-| `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 200 | no |
-| `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 25 (5 if only `signature`) | no |
-| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` is accepted but delivers nothing: since Alpenglow, blocks carry no vote transactions | 200 | yes |
-| `transactionsStatus` | same shape as `transactions`, but each frame carries only status (slot, signature, isVote, index, err) | 25 (5 if only `signature`) | no |
-| `blocksMeta` | `{}` | 200 | no |
-| `blocks` | `accountInclude`, `includeTransactions`. A block frame carries only the transactions of the 9 on-chain liquidity programs listed below. `accounts` and `entries` arrive empty. | 200 | yes |
-| `entry` | `{}`. Very high volume: about 20,000 frames in 4 s at processed, measured. | 200 | yes |
+| `slots` | `filterByCommitment`, `interslotUpdates` | 1 | no |
+| `accounts` with `account: [pubkeys]` | `account`, `filters` (`memcmp` {offset, bytes / base58 / base64}, `datasize`, `tokenAccountState`, `lamports` {eq / ne / lt / gt}), `nonemptyTxnSignature`, top-level `accountsDataSlice` | 1 | no |
+| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 10 | yes |
+| `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 10 | no |
+| `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 1 | no |
+| `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` is accepted but delivers nothing: since Alpenglow, blocks carry no vote transactions | 10 | yes |
+| `transactionsStatus` | same shape as `transactions`, but each frame carries only status (slot, signature, isVote, index, err) | 1 | no |
+| `blocksMeta` | `{}` | 10 | no |
+| `blocks` | `accountInclude`, `includeTransactions`. A block frame carries only the transactions of the 9 on-chain liquidity programs listed below. `accounts` and `entries` arrive empty. | 10 | yes |
+| `entry` | `{}`. Very high volume: about 20,000 frames in 4 s at processed, measured. | 10 | yes |
 
 A bare transaction filter with nothing set (`{}`, or every field empty) is refused. Name at least one account, a signature, or set `vote`/`failed`.
 
@@ -174,9 +174,9 @@ The subscribe charge depends on the heaviest filter in the request:
 
 | Subscribe class | Shapes | Credits |
 |---|---|---|
-| slot | `slots` only; `transactions`/`transactionsStatus` with only `signature` | 5 |
-| account | `accounts` with an `account` list (no owner); `transactions`/`transactionsStatus` with `accountInclude` or `accountRequired` | 25 |
-| program | any `accounts` filter with `owner`; `blocksMeta`; `entry`; `blocks`; a transaction firehose | 200 |
+| slot | `slots` only; `transactions`/`transactionsStatus` with only `signature` | 1 |
+| account | `accounts` with an `account` list (no owner); `transactions`/`transactionsStatus` with `accountInclude` or `accountRequired` | 1 |
+| program | any `accounts` filter with `owner`; `blocksMeta`; `entry`; `blocks`; a transaction firehose | 10 |
 
 - **Subscribe charge:** taken once at admission. A stream that delivers no data frame (nothing, or only pings and pongs) books 0 credits: the charge is refunded and its ping bytes are not billed. A `fromSlot` gap probe is the exception and keeps the charge.
 - **Egress:** 20 credits per MiB (1,048,576 bytes) of frames your client actually reads, counted as the protobuf bytes of each `SubscribeUpdate`, server pings and pongs included on a stream that delivers data. It is billed every second. Formula: `credits = floor(bytes × 20 / 1,048,576)`. Example: 10 MiB/s sustained ≈ 200 credits/s ≈ 720,000 credits/hour.
@@ -363,10 +363,10 @@ grpcurl -import-path ./proto -proto geyser.proto \
 - Use a DEV, BUSINESS or PRO key with the grpc scope, sent as `x-token`. Never use a FREE key, the key prefix, or `x-api-key`.
 - Put one complete request in the first message. To change filters, open a new stream and then close the old one.
 - Every `owner` must come from the covered list. For wallets (System-owned) use `transactions.accountInclude`, not `accounts`.
-- Use narrow shapes (`account` lists, `accountInclude`) for anything long-lived: they cost 25 credits, not 200, open on every paying plan and never count against the heavy limits.
+- Use narrow shapes (`account` lists, `accountInclude`) for anything long-lived: they cost 1 credit, not 10, open on every paying plan and never count against the heavy limits.
 - Seed state over RPC first. The stream sends no snapshot.
 - Ping every 10 s, read promptly, and set the max receive size to at least 64 MiB.
 - Retry only on RESOURCE_EXHAUSTED (except credits), UNAVAILABLE, CANCELLED, INTERNAL and a clean end. Start at 2 s, double up to 30 s, add jitter. Stop on UNAUTHENTICATED, PERMISSION_DENIED, INVALID_ARGUMENT and credit exhaustion.
 - On `gap: re-seed required`, reload state over RPC before trusting the stream again.
-- Budget egress at 20 credits per MiB read, plus the 5 / 25 / 200 subscribe fee.
+- Budget egress at 20 credits per MiB read, plus the 1 / 1 / 10 subscribe fee.
 

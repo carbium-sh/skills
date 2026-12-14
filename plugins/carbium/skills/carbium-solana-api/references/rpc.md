@@ -5,18 +5,18 @@ Contents, with the line each part starts on in this file:
 - Wire rules (follow all of them): line 23
 - How to read any answer (decision order): line 42
 - Method catalogue: what is served and how: line 50
-- Not served, refused or absent: line 104
-- Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate: line 123
-- getSupply and getLargestAccounts (aggregate cache): line 160
-- Point reads: getAccountInfo, getMultipleAccounts: line 167
-- History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress: line 173
-- Commitment and minContextSlot: line 194
-- Batching: line 199
-- Sending and simulating: line 206
-- Credits, rate and concurrency limits: line 216
-- Error playbook: line 234
-- JavaScript clients: line 317
-- Agent checklist: line 439
+- Not served, refused or absent: line 105
+- Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts: line 123
+- getSupply and getLargestAccounts (aggregate cache): line 161
+- Point reads: getAccountInfo, getMultipleAccounts: line 168
+- History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress: line 174
+- Commitment and minContextSlot: line 195
+- Batching: line 200
+- Sending and simulating: line 207
+- Credits, rate and concurrency limits: line 217
+- Error playbook: line 235
+- JavaScript clients: line 319
+- Agent checklist: line 441
 
 Endpoint: `POST https://services.carbium.sh` (port 443). One request is one JSON object, or a JSON array of up to 100 objects for a batch. Every answer is JSON-RPC 2.0, and `id` echoes yours. "The door" below is the gateway at this address.
 
@@ -45,11 +45,11 @@ Response headers to use:
 2. HTTP 200 with `error` is a method-level answer. Agave, the door's local index, or a door policy produced it.
 3. `error.data.reason` is UPPER_SNAKE on door refusals, lower case on quote refusals. With `error.data.retryable: true`, waiting can change the answer. With `false`, it cannot: fix the request or stop.
 4. Seven codes collide with agave's numbering (`-32001`, `-32002`, `-32004`, `-32005`, `-32010`, `-32011`, `-32012`). Tell them apart by HTTP status and `data.reason`, never by the code alone.
-5. Refusals and error answers cost 0 credits, with two exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills those calls (see History), and a `sendTransaction` whose preflight simulation failed keeps its 75 credits. Every admitted call spends rate cells, including one that errors.
+5. Refusals and error answers cost 0 credits, with two exceptions: a `getTransactionsForAddress` walk refused after it made upstream calls bills those calls (see History), and a `sendTransaction` whose preflight simulation failed keeps its 1 credit. Every admitted call spends rate cells, including one that errors.
 
 ### Method catalogue: what is served and how
 
-Cells are the admission charge against your rate bucket. Credits are the billing charge: each method's base weight plus 5 credits for each blocking permit it holds; token scans add a charge per row, and a `getTransactionsForAddress` walk one per upstream call (their rows below). Req/s = the plan's cells/s ÷ the method's cells (floored). Rates are per ACCOUNT: all of an account's keys share one bucket per class.
+Cells are the admission charge against your rate bucket. Credits are the billing charge: each method's weight; token scans add 1 per row past 20, and a `getTransactionsForAddress` walk 1 per upstream call (their rows below). Req/s = the plan's cells/s ÷ the method's cells (floored). Rates are per ACCOUNT: all of an account's keys share one bucket per class.
 
 | Methods | Cells per call | FREE | DEV | BUSINESS | PRO (req/s per account) |
 |---|---|---|---|---|---|
@@ -66,7 +66,7 @@ Cells are the admission charge against your rate bucket. Credits are the billing
 | sendTransaction with preflight | 70 | 0.071 | 0.428 | 1.4 | 7.1 |
 | simulateTransaction | 50 | 0.5 | 1.2 | 1.5 | 5 |
 | getProgramAccounts (provisioned program) | 500 | 0.004 | 0.03 | 50 | 100 |
-| getTokenAccountsByOwner getTokenAccountsByDelegate | 200 | 0.01 | 0.075 | 125 | 250 |
+| getTokenAccountsByOwner getTokenAccountsByDelegate getTokenLargestAccounts | 200 | 0.01 | 0.075 | 125 | 250 |
 | getLargestAccounts getSupply | 200 | 0.005 | 0.005 | 100 | 250 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions getTokenAccounts | 1 | 3 | 15 | 75 | 150 |
 
@@ -75,25 +75,26 @@ Where each method is served and what it costs in credits:
 | Method(s) | Served by | Credits per call |
 |---|---|---|
 | getHealth getVersion getSlot getBlockHeight getEpochInfo getBalance getLatestBlockhash isBlockhashValid getMinimumBalanceForRentExemption getGenesisHash getAgGenesisCert getIdentity getTransactionCount getBlockCommitment getFeeForMessage getStakeMinimumDelegation getInflationGovernor getInflationRate getEpochSchedule getSlotLeader getHighestSnapshotSlot getMaxRetransmitSlot getMaxShredInsertSlot minimumLedgerSlot getFirstAvailableBlock | door cache (150 ms per-slot TTL, 1 s near-constant TTL) or validator | 1 |
-| getSignatureStatuses getRecentPerformanceSamples getRecentPrioritizationFees getBlockProduction getBlockTime getPriorityFeeEstimate qn_estimatePriorityFees | validator / door | 5 |
-| getLeaderSchedule getSlotLeaders | validator (1 permit) | 10 |
-| getInflationReward | validator (1 permit) | 55 |
-| history getSignatureStatuses | validator (1 permit) | 10 a signature + 5 |
-| getVoteAccounts | validator, cached 150 ms | 5 |
-| getClusterNodes | validator, cached 1 s | 5 |
-| getAccountInfo getTokenAccountBalance getTokenSupply | local hot index for write-hot accounts, otherwise validator (1 permit) | 15 |
-| getMultipleAccounts | same as above; 10 cells per pubkey | 10 per pubkey + 5 |
-| getBlocks getBlocksWithLimit | validator (1 permit) | 55 |
-| getSignaturesForAddress | our own address index (up to 30 days), otherwise validator (1 permit) | 55 |
-| getTransaction | validator (1 permit) | 55 |
-| getTransactionsForAddress | validator (1 permit) | 55 for one descending page of signatures with no filter; any other call is a walk, 55 plus 50 per upstream call after the first (see History) |
-| getBlock | validator (getBlock pool, 2 node-wide) | 70 |
-| sendTransaction `skipPreflight: true` | validator, no permit | 20 |
-| sendTransaction with preflight | validator (compute permit) | 75 |
-| simulateTransaction | validator (compute permit) | 55 |
-| getProgramAccounts (provisioned program) | local program index | 505 |
-| getTokenAccountsByOwner / ByDelegate | local token index | 205 for up to 20 rows, then +10 per row (max 100,005) |
-| getSupply getLargestAccounts | door aggregate cache only | 200 |
+| getSignatureStatuses getRecentPerformanceSamples getRecentPrioritizationFees getBlockProduction getBlockTime getPriorityFeeEstimate qn_estimatePriorityFees | validator / door | 1 |
+| getLeaderSchedule getSlotLeaders | validator (1 permit) | 1 |
+| getInflationReward | validator (1 permit) | 10 |
+| history getSignatureStatuses | validator (1 permit) | 1 a signature |
+| getVoteAccounts | validator, cached 150 ms | 1 |
+| getClusterNodes | validator, cached 1 s | 1 |
+| getAccountInfo getTokenAccountBalance getTokenSupply | local hot index for write-hot accounts, otherwise validator (1 permit) | 1 |
+| getMultipleAccounts | same as above; 10 cells per pubkey | 1 per pubkey |
+| getBlocks getBlocksWithLimit | validator (1 permit) | 1 |
+| getSignaturesForAddress | our own address index (up to 30 days), otherwise validator (1 permit) | 1 |
+| getTransaction | validator (1 permit) | 1 |
+| getTransactionsForAddress | validator (1 permit) | 1 for one descending page of signatures with no filter; any other call is a walk, 1 plus 1 per upstream call after the first (see History) |
+| getBlock | validator (getBlock pool, 2 node-wide) | 10 |
+| sendTransaction `skipPreflight: true` | validator, no permit | 1 |
+| sendTransaction with preflight | validator (compute permit) | 1 |
+| simulateTransaction | validator (compute permit) | 1 |
+| getProgramAccounts (provisioned program) | local program index | 10 |
+| getTokenAccountsByOwner / ByDelegate | local token index | 1 for up to 20 rows, then +1 per row (max 9,981) |
+| getTokenLargestAccounts | local token index, every account of the mint | 10 |
+| getSupply getLargestAccounts | door aggregate cache only | 10 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions | our own DAS index | 1 |
 | getTokenAccounts (the DAS method) | local token index | 1 |
 
@@ -107,7 +108,6 @@ Bursts: each class bucket holds max(1,024 cells, one second of the plan's rate),
 |---|---|---|
 | `requestAirdrop` | 200 `-32601` `method not served`, reason `METHOD_NOT_SERVED` | Mainnet only, no faucet. Stop. |
 | `getProgramAccountsV2` | 200 `-32601` `method not served` | Use `getProgramAccounts` with filters. There is no pagination cursor. |
-| `getTokenLargestAccounts` | 200 `-32601` `method not served` | Not served on any plane. Do not emulate it with an unfiltered scan. |
 | DAS proof and signature methods (`getAssetProof`, `getAssetProofBatch`, `getAssetProofs`, `getAssetSignatures`, `getSignaturesForAsset`) | 200 `-32601` `method not found`, reason `UNKNOWN_METHOD` | Not served: compressed NFTs are not indexed, so there is no proof or asset signature list to give. A final answer that costs nothing; do not retry or loop over them. |
 | Compressed NFTs (Bubblegum) | absent from every DAS answer | Not indexed. No DAS method returns them; do not page looking for them. |
 | Any unknown name | 200 `-32601` `method not found`, reason `UNKNOWN_METHOD` | Check the spelling. The answer is final and costs nothing, so retrying the same name never changes it. |
@@ -120,20 +120,21 @@ Vendor-compatible extras that ARE served (single requests only):
 - Both fee methods read what transactions paid in recent slots from this door's own stream of every landed transaction, never the validator; while that stream holds no finished slot (a few seconds after a restart) or has sent nothing for 5 s, they answer 503 `-32011` at 0 credits. Bad params get 400 `-32602` with one of these messages: `params must be an object, or a one-element array holding one`, `accountKeys must be at most 128 base58 32-byte pubkeys`, `priorityLevel must be Min, Low, Medium, High, VeryHigh or UnsafeMax`, `this method is not batchable`.
 - `getTransactionsForAddress` (Helius shape): see History.
 
-### Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate
+### Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts
 
 Rules:
 - Send scans as single requests. In a batch they get 400 `-32600` `scan index method is not batchable; send it as a single request` (`SCAN_NOT_BATCHABLE`).
-- Always set `encoding` to `base64`, `base64+zstd` or `jsonParsed`. With base58, any account over 128 bytes (every 165-byte token account, for example) gets 200 `-32600` `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.`
-- A result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging.
+- In getProgramAccounts and the two token account scans, always set `encoding` to `base64`, `base64+zstd` or `jsonParsed`. With base58, any account over 128 bytes (every 165-byte token account, for example) gets 200 `-32600` `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.`
+- A getProgramAccounts or token account scan result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging.
 - Program index lag: 429 `-32010` `scan index temporarily unavailable, retry`, reason `CHOT_INDEX_UNAVAILABLE`, `retryable: true`, `retry-after-ms: 100`. Retry with exponential backoff (100 ms, 200, 400 ... capped at 5 s) for up to about 6 tries, then surface the error.
 
-Accepted config keys (anything else is dropped silently, as agave does):
+Accepted config keys (on the first three, anything else is dropped silently, as agave does):
 
 | Method | Config keys |
 |---|---|
 | getProgramAccounts `[programId, config]` | `commitment`, `encoding`, `dataSlice {offset, length}` (both integers, both required), `minContextSlot`, `filters`, `withContext` |
 | getTokenAccountsByOwner/ByDelegate `[owner\|delegate, filter, config]` | `filter` = exactly one of `{"mint": <pubkey>}` or `{"programId": <pubkey>}`. Config keys: `commitment`, `encoding`, `dataSlice`, `minContextSlot`. The answer always carries `context`. |
+| getTokenLargestAccounts `[mint, config?]` | Config key: `commitment` only (`processed`, `confirmed` or `finalized`); any other key gets 501 `-32004`. The exact top 20 token accounts of a mint with up to 80,000 of them, ranked after every one is read, as agave ranks (amount, then address, descending; empty accounts fill a short list). A bigger mint may still answer; otherwise it gets a final 200 `-32012`, as an unknown mint does: page the holders with `getTokenAccounts`. A read past 3 s also answers `-32012`; a retry may succeed. |
 
 Filters (gPA): at most 4 entries in total, at most one `{"dataSize": n}`, and any number of `{"memcmp": {"offset": n, "bytes": "<string>", "encoding"?: "base58"|"base64"}}`. `bytes` must decode to 128 bytes or fewer, and the default encoding is base58.
 
@@ -155,7 +156,7 @@ Provisioned programs (served from the local index): `TokenkegQfeZyiNwAJbNbGKPFXC
 
 A scan the local index does not answer gets 200 `-32010` `this method is not served from the validator on this host; only the local index answers it`, or, for a program outside the validator's own index, `<program> excluded from account secondary indexes; this RPC method unavailable for key`. Do not retry; contact support to provision the program.
 
-Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 credits per extra row (10,000 rows = 100,005 credits). The extra is taken before the body is sent. If the account cannot cover it, the call gets 402 `-32002` `credits exhausted` unserved, and the base charge is refunded; when this node has not loaded enough of the account's credits yet, it gets 429 `CREDITS_PENDING` the same way: wait `retry-after-ms` and send it again.
+Token scans are billed by rows: 1 credit covers the first 20 rows, then 1 credit per extra row (10,000 rows = 9,981 credits). The extra is taken before the body is sent. If the account cannot cover it, the call gets 402 `-32002` `credits exhausted` unserved, and the base charge is refunded; when this node has not loaded enough of the account's credits yet, it gets 429 `CREDITS_PENDING` the same way: wait `retry-after-ms` and send it again.
 
 ### getSupply and getLargestAccounts (aggregate cache)
 
@@ -183,7 +184,7 @@ Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 cre
   - Result: `{"data":[...], "paginationToken": <string|null>, "historyFloor": <slot>}`. `historyFloor` is the ledger floor, as `getFirstAvailableBlock` reads it, and is left out when the door has not read it within the last 2 minutes. `paginationToken: null` means done. Pass a non-null token back to get the next page.
   - In `full` mode, rows are `{slot, transactionIndex, blockTime, transaction, meta, version}`, and `droppedRows` counts bodies that could not be fetched.
   - One call examines at most 25,000 signatures (`limit` with a token filter) and stops paging after 45 s (in `full` mode its body fetch can run to 67.5 s), then answers what it found, which can be fewer rows than `limit` or none, with a live `paginationToken`. Keep paging until `paginationToken` is null.
-  - Price: one descending page of signatures with no filter is one upstream call, 55 credits. Any other call (`transactionDetails: "full"`, `sortOrder: "asc"` or any filter) is a walk: 55 credits plus 50 for each upstream call after the first that answers (each page of up to 1,000 signatures, and each transaction fetched for `full` or a token filter). The door holds the walk's worst case before its first call and gives back the unused part: 25 pages for an ascending walk, or for one with a slot, blockTime or status filter but no token filter (otherwise 1 page), plus one fetch per row of `limit` for `full` or a token filter, so 1,255 credits for 25 pages and up to 51,255 at `limit` 1000. An account whose credits cannot cover that worst case gets 402 `credits exhausted`, unserved: lower `limit` when the walk fetches bodies, otherwise buy a plan or upgrade. A 429 `CREDITS_PENDING` means this node has not loaded the credits yet: wait `retry-after-ms` and send it again.
+  - Price: one descending page of signatures with no filter is one upstream call, 1 credit. Any other call (`transactionDetails: "full"`, `sortOrder: "asc"` or any filter) is a walk: 1 credit plus 1 for each upstream call after the first that answers (each page of up to 1,000 signatures, and each transaction fetched for `full` or a token filter). The door holds the walk's worst case before its first call and gives back the unused part: 25 pages for an ascending walk, or for one with a slot, blockTime or status filter but no token filter (otherwise 1 page), plus one fetch per row of `limit` for `full` or a token filter, so 25 credits for 25 pages and up to 1,025 at `limit` 1000. An account whose credits cannot cover that worst case gets 402 `credits exhausted`, unserved: lower `limit` when the walk fetches bodies, otherwise buy a plan or upgrade. A 429 `CREDITS_PENDING` means this node has not loaded the credits yet: wait `retry-after-ms` and send it again.
   - `sortOrder: "asc"` without a lower slot bound gets 200 `-32602` `sortOrder "asc" requires a lower slot bound (filters.slot.gte, .gt or .eq): ...`.
   - `sortOrder: "asc"` with a token filter (`filters.tokenAccounts` or `filters.tokenTransfer`) gets 200 `-32602` `sortOrder "asc" is not supported with a token filter ...` and costs 0 credits. Page descending instead.
   - An ascending walk that cannot reach its slot floor within 45 s or 25,000 signatures, or meets a page the validator does not answer, gets 200 `-32602` `this ascending walk did not reach its slot floor: ...` and is billed for the upstream calls it made. Raise `filters.slot.gte` and send it again (with `filters.slot.eq`, page descending instead); never resend it unchanged.
@@ -200,16 +201,16 @@ Token scans are billed by rows: 205 credits cover the first 20 rows, then 10 cre
 
 - At most 100 elements; the whole batch's cells are charged in one check.
 - Any element that is refused refuses the whole batch: every element comes back with the same error and its own `id`. Upstream method errors stay per element.
-- At most 2 elements per batch may hold a validator permit: `getAccountInfo`, `getMultipleAccounts`, `getTokenAccountBalance`, `getTokenSupply`, `getTransaction`, `getSignaturesForAddress`, `getTransactionsForAddress`, `getBlocks`, `getBlocksWithLimit`, `getLeaderSchedule`, `getSlotLeaders`, `getInflationReward` and a history `getSignatureStatuses`. A third returns 429 `-32005` `blocking-slot capacity exceeded: external pool` (`SLOT_CAP_EXCEEDED`, `retryable: true`). In a batch it is permanent: split the batch.
-- Never batch: `getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`, `getSupply`, `getLargestAccounts`, `getTransactionsForAddress`, `getPriorityFeeEstimate`, `qn_estimatePriorityFees`, `quote`, `swap`, `prices`, `health`.
+- At most 2 elements per batch may hold a validator permit: `getAccountInfo`, `getMultipleAccounts`, `getTokenAccountBalance`, `getTokenSupply`, `getTransaction`, `getSignaturesForAddress`, `getTransactionsForAddress`, `getBlocks`, `getBlocksWithLimit`, `getLeaderSchedule`, `getSlotLeaders`, `getInflationReward` and a history `getSignatureStatuses`. A batch with a third is refused whole with 400 `-32600` `a batch holds at most 2 calls that need a validator permit; split it` (`BATCH_PERMIT_CAP`, `retryable: false`): split the batch. The same answer, with its own message, meets a batch with more than 1 call that needs a compute permit (`simulateTransaction`, `sendTransaction` with preflight) or more than 2 `getBlock` calls.
+- Never batch: `getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`, `getTokenLargestAccounts`, `getSupply`, `getLargestAccounts`, `getTransactionsForAddress`, `getPriorityFeeEstimate`, `qn_estimatePriorityFees`, `quote`, `swap`, `prices`, `health`.
 
 ### Sending and simulating
 
 - `sendTransaction [base64Tx, {encoding: "base64", skipPreflight, preflightCommitment, maxRetries, minContextSlot}]`. Both v0 and v1 transactions are accepted (v1 can be up to 4,096 bytes).
-- `skipPreflight: true` costs 20 credits and has the higher send rate. Preflight costs 75 credits, allows one in flight per key, and shares a node-wide compute pool. A failed preflight answers 200 `-32002` `Transaction simulation failed: ...` with agave's `data` (`err`, `logs`, `unitsConsumed`) and keeps its 75 credits, as `simulateTransaction` bills the same failure. That `data` has no `reason`, which tells it apart from the door's 402.
+- `skipPreflight: true` costs 1 credit and has the higher send rate. Preflight also costs 1 credit, allows one in flight per key, and shares a node-wide compute pool. A failed preflight answers 200 `-32002` `Transaction simulation failed: ...` with agave's `data` (`err`, `logs`, `unitsConsumed`) and keeps its 1 credit, as `simulateTransaction` bills the same failure. That `data` has no `reason`, which tells it apart from the door's 402.
 - The door forwards a send exactly once, with no retries, and the upstream write deadline is 30 s. On 502, 503 or 504 after a send, the transaction may already have landed. Do not re-sign. Poll `getSignatureStatuses`, and resend the SAME signed bytes (same signature, which cannot execute twice) until `getBlockHeight` passes the blockhash's `lastValidBlockHeight`. Only then build a new transaction with a fresh blockhash.
-- `simulateTransaction [base64Tx, {encoding: "base64", sigVerify, replaceRecentBlockhash, commitment, accounts, innerInstructions}]` costs 55 credits. One is in flight per key, and simulations are limited node-wide (a heavy pool shared by all customers), so 429 `HEAVY_CLASS_LIMITED` can happen at low volume: honor `retry-after-ms`. An undecodable transaction gets 200 `-32602` `failed to deserialize solana_transaction::versioned::VersionedTransaction: ...`.
-- Confirming: `getSignatureStatuses [[sig, ...]]` (5 credits per call, up to 256 signatures) returns `confirmationStatus` `processed`/`confirmed`/`finalized` and `err`. Or use `signatureSubscribe` on WSS. Get a blockhash with `getLatestBlockhash [{commitment: "confirmed"}]` (1 credit, cached 150 ms).
+- `simulateTransaction [base64Tx, {encoding: "base64", sigVerify, replaceRecentBlockhash, commitment, accounts, innerInstructions}]` costs 1 credit. One is in flight per key, and simulations are limited node-wide (a heavy pool shared by all customers), so 429 `HEAVY_CLASS_LIMITED` can happen at low volume: honor `retry-after-ms`. An undecodable transaction gets 200 `-32602` `failed to deserialize solana_transaction::versioned::VersionedTransaction: ...`.
+- Confirming: `getSignatureStatuses [[sig, ...]]` (1 credit per call, up to 256 signatures) returns `confirmationStatus` `processed`/`confirmed`/`finalized` and `err`. Or use `signatureSubscribe` on WSS. Get a blockhash with `getLatestBlockhash [{commitment: "confirmed"}]` (1 credit, cached 150 ms).
 - Fees: `getRecentPrioritizationFees [[writableAccounts]]`, `getPriorityFeeEstimate`, or `qn_estimatePriorityFees`. All are in micro-lamports per compute unit.
 - 0-RTT: when a send or simulate arrives as TLS early data, the door answers 425 `-32600` `early data not permitted for non-idempotent method`. Resend after the handshake completes.
 
@@ -249,6 +250,7 @@ Door refusals (admission). Every one carries `error.data.reason` and `retryable`
 | 401 | -32001 | `api key disabled; contact support` | KEY_BANNED | Contact support. Stop. |
 | 400 | -32600 | `malformed json-rpc body` / `params before method` / `duplicate method key` / `method beyond position cap` / `batch exceeds the cardinality cap` | MALFORMED_BODY / PARAMS_BEFORE_METHOD / DUPLICATE_METHOD_KEY / METHOD_POSITION_CAP / BATCH_TOO_LARGE | Fix the body. |
 | 400 | -32600 | `scan index method is not batchable; send it as a single request` / `quote is not batchable` | SCAN_NOT_BATCHABLE / QUOTE_NOT_BATCHABLE | Send it single. |
+| 400 | -32600 | `a batch holds at most 2 calls that need a validator permit; split it` / `a batch holds more calls that need a compute permit than one key may run at once; split it` / `a batch holds more getBlock calls than the door runs at once; split it` | BATCH_PERMIT_CAP | Split the batch: in each, at most 2 calls that need a validator permit, 1 that needs a compute permit and 2 `getBlock`. |
 | 200 | -32601 | `method not found` / `method not served` | UNKNOWN_METHOD / METHOD_NOT_SERVED | Stop. Do not probe. |
 | 200 | -32010 | `program not provisioned for scan; contact support to request provisioning for this program` | PROGRAM_NOT_PROVISIONED / CLASSIC_SPL_SCAN | Add a mint/programId filter (token scans), or ask support. Do not retry. |
 | 402 | -32002 | `credits exhausted` | CREDITS_EXHAUSTED | Do not retry: buy a plan or upgrade. |
@@ -256,7 +258,7 @@ Door refusals (admission). Every one carries `error.data.reason` and `retryable`
 | 403 | -32050 | `module not enabled for this account` | MODULE_NOT_ENABLED | Quote/swap/prices/health need the quote module. Add it with `POST https://carbium.sh/v1/modules/quote`, your session or a Full control account API key, and the JSON body `{"plan": "free"}` (the free plan), or on the dashboard's MODULES page. |
 | 429 | -32005 | `rate limit exceeded` | RATE_LIMITED | Wait `retry-after-ms` plus jitter. |
 | 429 | -32005 | `heavy-class rate limit exceeded` | HEAVY_CLASS_LIMITED | Wait `retry-after-ms`. Shared with other customers for simulate. |
-| 429 | -32005 | `blocking-slot capacity exceeded: <external\|compute\|scan\|get_block> pool`, `scan-index lane capacity exceeded: chot_lane`, `DAS lane capacity exceeded: das_lane` | SLOT_CAP_EXCEEDED | Lower your concurrency and retry after 100 ms. Split a batch with more than 2 permit methods. |
+| 429 | -32005 | `blocking-slot capacity exceeded: <external\|compute\|scan\|get_block> pool`, `scan-index lane capacity exceeded: chot_lane`, `DAS lane capacity exceeded: das_lane` | SLOT_CAP_EXCEEDED | Lower your concurrency and retry after 100 ms. |
 | 429 | -32005 | `overloaded` | LOAD_SHED | Back off 1 to 5 s. |
 | 429 | -32005 | `free tier limit for your network reached: ...` | FREE_SUBNET_LIMITED | FREE plan, or quote calls on the free quote plan: every free caller on your network shares one budget. Wait `retry-after-ms`, or upgrade (the quote plan, for quote calls). |
 | 429 | -32005 | `free tier at capacity on this node: ...` | FREE_TIER_BUSY | FREE plan, or quote calls on the free quote plan: all free traffic shares one budget. Wait `retry-after-ms`, or upgrade (the quote plan, for quote calls). |
