@@ -4,11 +4,13 @@
 Usage: python3 scripts/build-skills.py SOURCE [SOURCE ...] [--out DIR]
 
 Each SOURCE is a copy of a guide (source/carbium-skill.md from https://carbium.sh/skill.md,
-source/carbium-dca-skill.md from https://carbium.io/docs/dca/skill.md). DIR defaults to
-plugins/carbium/skills. Each guide becomes the skill folder its front matter names: SKILL.md, the index
-an agent reads first, and one file per section under references/ (a part listed in its splits gets a file
-of its own). Every body line of the guide lands in exactly one file, unchanged. The one edit is to front
-matter: a description that is not quoted is double-quoted, so that it parses as YAML. The build adds
+source/carbium-dca-skill.md from https://carbium.io/docs/dca/skill.md). A guide with areas in GUIDES is
+its index and one file per area it links (source/carbium-skill-<area>.md from
+https://carbium.sh/skill/<area>.md), read as one guide: the index, then each area's body (see guide()).
+DIR defaults to plugins/carbium/skills. Each guide becomes the skill folder its front matter names: SKILL.md,
+the index an agent reads first, and one file per section under references/ (a part listed in its splits
+gets a file of its own). Every body line of the guide lands in exactly one file, unchanged. The one edit is
+to front matter: a description that is not quoted is double-quoted, so that it parses as YAML. The build adds
 only navigation: the Reference files table in SKILL.md, a contents list at the top of each reference,
 one line in a file whose # links name headings in other files saying which file holds each, a line in
 SKILL.md naming the files the guide's code fetches, and a line where a split part was.
@@ -47,30 +49,35 @@ NAME_MAX, DESCRIPTION_MAX = 64, 1024
 # between the sections before the references and those after them, so a section after the reference
 # sections can only go to the index. splits: ### parts that leave their section for a file of their
 # own, by exact heading; each runs to the next ### or ## heading, and its section's file says where it
-# went.
+# went. areas: the area files the index links, in the order their bodies follow it.
 GUIDES = {
     "carbium-solana-api": {
+        "areas": ["rpc", "das", "quote", "stream", "websocket", "webhooks", "account"],
         "sections": [
-            ("Acceptable use", INDEX, True),
             ("Read this first", INDEX, True),
             ("Endpoints and auth", INDEX, True),
+            ("Get a key with only a Solana keypair", INDEX, True),
+            ("Products", INDEX, True),
+            ("Limits and prices", INDEX, True),
+            ("Errors", INDEX, True),
+            ("Common mistakes", INDEX, True),
+            ("Acceptable use", INDEX, True),
+            ("Testing", INDEX, False),
+            ("Support", INDEX, False),
             ("RPC (JSON-RPC 2.0 over HTTPS)", "references/rpc.md", True),
             ("DAS: getAsset, getAssets, getAssetBatch, getAssetsByOwner, getAssetsByGroup, getAssetsByCreator,"
              " getAssetsByAuthority, searchAssets, getNftEditions, getTokenAccounts", "references/das.md", True),
-            ("WebSocket (JSON-RPC 2.0 subscriptions over WSS)", "references/websocket.md", True),
-            ("Carbon stream (Yellowstone gRPC)", "references/carbon-stream.md", True),
-            ("Webhooks (a signed HTTPS POST per finalized transaction)", "references/webhooks.md", True),
             ("Quote and router (`quote`, `swap`, `prices`, `health`)", "references/quote-and-swap.md", True),
-            ("Cross-plane: key states, credits, limits, retry", "references/cross-plane.md", True),
+            ("Carbon Stream (Yellowstone gRPC)", "references/carbon-stream.md", True),
+            ("WebSocket (JSON-RPC 2.0 subscriptions over WSS)", "references/websocket.md", True),
+            ("Webhooks (a signed HTTPS POST per finalized transaction)", "references/webhooks.md", True),
             ("Account, keys and billing", "references/account-and-billing.md", True),
             ("Account API keys (run the account by API)", "references/account-api-keys.md", True),
-            ("Common mistakes", INDEX, True),
-            ("Testing", INDEX, False),
-            ("Support", INDEX, False),
+            ("Cross-plane: key states, credits, limits, retry", "references/cross-plane.md", True),
         ],
         "splits": {
-            "Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+,"
-            " `npm i @solana/web3.js @carbium/sdk`)": "references/quote-and-swap-recipe.md",
+            "Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)":
+                "references/quote-and-swap-recipe.md",
         },
     },
     "carbium-dca": {
@@ -112,6 +119,8 @@ LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
 PATH = re.compile(r"(?<![\w/.-])(references/[a-z0-9-]+\.md|SKILL\.md)")
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 HEADING = re.compile(r"^(#{1,6}) (.+)$")
+AREA = re.compile(r"https://carbium\.sh/skill/([a-z0-9-]+)\.md")
+POINTER = "Auth, errors, retry and limits that every area shares: https://carbium.sh/skill.md"
 
 
 class BuildError(Exception):
@@ -180,6 +189,35 @@ def front_matter(lines):
     if "name" not in fields or "description" not in fields:
         raise BuildError(["guide: its front matter needs a name and a description"])
     return fields
+
+
+def guide(source):
+    """The skill name and the lines of the guide SOURCE starts. A guide with areas in GUIDES must link
+    exactly those areas; each is <SOURCE's stem>-<area>.md beside it, which must open with its own front
+    matter (name <skill>-<area>), a blank line, POINTER and a blank line. Those lines are the only ones the
+    build leaves out: the rest of each area follows the index in GUIDES' order, after a blank line where
+    the text before it lacks one."""
+    lines = load(source)
+    name = lines[front_matter(lines)["name"]][len("name: "):]
+    if name not in GUIDES:
+        raise BuildError([f"guide {source}: no entry in GUIDES for the skill {name!r}"])
+    areas = GUIDES[name].get("areas", [])
+    linked = sorted(set(AREA.findall("\n".join(lines))))
+    if areas and linked != sorted(areas):
+        raise BuildError([f"guide {source}: it links the areas {linked}, GUIDES lists {sorted(areas)}"])
+    for area in areas:
+        path = Path(source).with_name(f"{Path(source).stem}-{area}.md")
+        if not path.is_file():
+            raise BuildError([f"{path}: missing; it is the copy of https://carbium.sh/skill/{area}.md"])
+        body = load(path)
+        fields = front_matter(body)
+        end = body.index("---", 1)
+        if body[fields["name"]] != f"name: {name}-{area}" or body[end + 1:end + 4] != ["", POINTER, ""] \
+                or not body[end + 4:end + 5] or not body[end + 4].startswith("## "):
+            raise BuildError([f"{path}: expected its front matter (name {name}-{area}), a blank line,"
+                              f" {POINTER!r}, a blank line and a ## heading"])
+        lines += [""] * (lines[-1] != "") + body[end + 4:]
+    return name, lines
 
 
 def rewrite(lines):
@@ -296,7 +334,8 @@ def assemble(text, runs):
         parts = "; ".join(short(body[j].split(" ", 1)[1]) for j in subs)
         rows.append(f"| {short(body[0].split(' ', 1)[1])} | [{file}]({file}) | {parts} |")
     table = [TABLE_HEAD, "", TABLE_INTRO, ""] + TABLE_COLUMNS + rows + [""] + [x for line in navigation for x in (line, "")]
-    files[INDEX] = index_runs[0] + table + (index_runs[1] if len(index_runs) > 1 else [])
+    after = index_runs[1] if len(index_runs) > 1 else []
+    files[INDEX] = index_runs[0] + (table if after else table[:-1]) + after
     return files
 
 
@@ -315,10 +354,10 @@ def reconstruct(skill_dir, runs):
             end = t + 6
             while 0 <= t and end < len(body) and body[end].startswith("| "):
                 end += 1
-            if t < 0 or body[t + 1:t + 6] != ["", TABLE_INTRO, ""] + TABLE_COLUMNS or end >= len(body) or body[end]:
+            if t < 0 or body[t + 1:t + 6] != ["", TABLE_INTRO, ""] + TABLE_COLUMNS or body[end:end + 1] not in ([""], []):
                 problems.append(f"{INDEX}: the reference table is not in its generated form")
                 continue
-            while end + 2 < len(body) and NAVIGATION.match(body[end + 1]) and body[end + 2] == "":
+            while end + 1 < len(body) and NAVIGATION.match(body[end + 1]) and body[end + 2:end + 3] in ([""], []):
                 end += 2
             segments[file] = [body[:t], body[end + 1:]]
             continue
@@ -442,11 +481,8 @@ def check(expected, skill_dir, wrote, runs):
 
 def build(source, out, rerun=True):
     """Builds one guide's skill; returns its name, {relative path: bytes} and the count of edited lines."""
-    lines = load(source)
+    name, lines = guide(source)
     expected = rewrite(lines)
-    name = lines[front_matter(lines)["name"]][len("name: "):]
-    if name not in GUIDES:
-        raise BuildError([f"guide {source}: no entry in GUIDES for the skill {name!r}"])
     runs = cut(lines, GUIDES[name])
     files = assemble(expected, runs)
     skill_dir = Path(out) / name
@@ -489,7 +525,8 @@ def main():
             for rel, data in files.items():
                 count = data.count(b"\n")
                 print(f"{name}/{rel}: {count} lines, {len(data)} bytes")
-            print(f"build-skills: {name} ok, every body line of {source} in one file unchanged,"
+            areas = " and its area files" if GUIDES[name].get("areas") else ""
+            print(f"build-skills: {name} ok, every body line of {source}{areas} in one file unchanged,"
                   f" front matter lines quoted: {edited}, same bytes on a second run")
     sys.exit(1 if failed else 0)
 

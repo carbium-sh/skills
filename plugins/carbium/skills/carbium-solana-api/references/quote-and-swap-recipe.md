@@ -1,4 +1,4 @@
-### Complete recipe: quote, build, check, sign with your own wallet, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
+### Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
 
 Contents, with the line each part starts on in this file:
 
@@ -44,6 +44,8 @@ export async function call(method, params, { tries = 4 } = {}) {
 
 // Swap answers that mean "this quote is dead, quote again".
 const REQUOTE = new Set([-32095, -32074, -32081, -32082, -32083, -32096]);
+// -32093 at HTTP 200 codes that quoting again does not fix (gasless_out_short: ask a larger amount or less slippage).
+const FINAL_93 = /^(gasless_payer_|token_)|^(gasless_unsupported|gasless_not_to_sol|payer_not_system|payer_absent|lamports_short|gasless_out_short)$/;
 
 // Poll until confirmed, failed, or the blockhash expires (block height past lastValidBlockHeight).
 export async function confirm(sig, lastValidBlockHeight, pollMs = 1000) {
@@ -80,12 +82,12 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
     try {
       s = await call("swap", [{ quote_id: q.quoteId, user_pubkey: wallet.publicKey.toBase58(), ...(cuPrice != null ? { compute_unit_price_micro_lamports: cuPrice } : {}) }]);
     } catch (e) {
-      if (REQUOTE.has(e.code) || (e.code === -32093 && e.http === 200)) continue;
-      throw e; // -32098 gate (see e.data), -32099, -32602, or 503s that outlived retries
+      if (REQUOTE.has(e.code) || (e.code === -32093 && e.http === 200 && !FINAL_93.test(e.data?.code ?? ""))) continue;
+      throw e; // -32098 gate (see e.data), -32099, a final -32093 code, -32602, or 503s that outlived retries
     }
 
     const check = { user: wallet.publicKey.toBase58(), quote: q };
-    const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // this door built the swap: to guard against the door itself too, simulate on an RPC another party runs (the same party could lie in both)
+    const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // to check independently, simulate on an RPC another party runs
     const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
     if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
@@ -106,6 +108,7 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
 ```
 
 Usage:
+
 ```js
 import fs from "node:fs";
 import { Keypair } from "@solana/web3.js";
@@ -130,6 +133,7 @@ try {
 ```
 
 `@solana/kit` variant of the signing step (`npm i @solana/kit @carbium/sdk`):
+
 ```js
 import {
   getBase64Encoder, getTransactionDecoder, signTransaction,
@@ -137,7 +141,9 @@ import {
 } from "@solana/kit";
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
-// keyPair: CryptoKeyPair for user_pubkey, e.g. await createKeyPairFromBytes(secret64); check: { user: its address, quote: q }; rpc: the recipe's rpc, or the same over another RPC you trust, not kit's createSolanaRpc (its calls need .send() and answer balances as bigint, which the check does not read)
+// keyPair: CryptoKeyPair for user_pubkey (createKeyPairFromBytes)
+// check: { user: its address, quote: q }
+// rpc: the recipe's rpc (kit's createSolanaRpc answers bigint balances the check does not read)
 export async function signSwap(b64, keyPair, check, rpc) {
   const why = [...swapRefusals(b64, check), ...(await swapBalanceRefusals(rpc, b64, check))];
   if (why.length) throw new Error(`not signed: ${why.join("; ")}`);

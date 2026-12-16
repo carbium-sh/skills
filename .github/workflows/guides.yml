@@ -1,6 +1,7 @@
 name: guides
-# Compares the two published guides with the copies the skills are built from. A scheduled run that fails opens an
-# issue: fetch both guides, rebuild and raise the version (README, "Regenerate the skills").
+# Compares the published guides with the copies the skills are built from: carbium.sh/skill.md, every area file it
+# links (carbium.sh/skill/<area>.md) and the DCA guide. A scheduled run that fails opens an issue: fetch the guides,
+# rebuild and raise the version (README, "Regenerate the skills").
 on:
   schedule:
     - cron: '41 5 * * *'
@@ -19,8 +20,13 @@ jobs:
       - run: |
           curl -fsSL --retry 3 https://carbium.sh/skill.md -o carbium-skill.md
           curl -fsSL --retry 3 https://carbium.io/docs/dca/skill.md -o carbium-dca-skill.md
+          for url in $(grep -o 'https://carbium\.sh/skill/[a-z0-9-]*\.md' carbium-skill.md | sort -u); do
+            curl -fsSL --retry 3 "$url" -o "carbium-skill-$(basename "$url")"
+          done
           differs=0
-          for guide in carbium-skill.md carbium-dca-skill.md; do
+          [ "$(ls carbium-*.md)" = "$(cd source && ls carbium-*.md)" ] \
+            || { echo "the files carbium.sh/skill.md links are not the copies in source/"; differs=1; }
+          for guide in carbium-*.md; do
             cmp -s "$guide" "source/$guide" || { echo "$guide is no longer the copy in source/"; differs=1; }
           done
           exit "$differs"

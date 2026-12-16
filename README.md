@@ -2,8 +2,9 @@
 
 The `carbium` plugin gives your coding agent two of Carbium's guides as skills, in Claude Code, Cursor and Codex:
 
-- `carbium-solana-api`, from https://carbium.sh/skill.md: RPC, DAS, WebSocket subscriptions, the Carbon gRPC stream
-  and quote and router at services.carbium.sh, and webhooks and the account API at carbium.sh.
+- `carbium-solana-api`, from https://carbium.sh/skill.md and the area files it links (carbium.sh/skill/rpc.md and
+  the rest): RPC, DAS, WebSocket subscriptions, the Carbon gRPC stream and quote and router at services.carbium.sh,
+  and webhooks and the account API at carbium.sh.
 - `carbium-dca`, from https://carbium.io/docs/dca/skill.md: the DCA API at dex.carbium.io.
 
 Each skill is its guide word for word, cut at its sections. Its `SKILL.md` holds the opening sections and a table of
@@ -60,15 +61,20 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
 - `plugins/carbium/rules/carbium.mdc`: a Cursor rule that points to the skills.
 - `.claude-plugin/`, `.cursor-plugin/` and `.agents/plugins/`: the marketplace file each agent reads at the
   repository root.
-- `source/carbium-skill.md` and `source/carbium-dca-skill.md`: the copies of the guides the skills are built from.
+- `source/carbium-skill.md`, `source/carbium-skill-<area>.md` (one per area file it links) and
+  `source/carbium-dca-skill.md`: the copies of the guides the skills are built from.
 - `scripts/build-skills.py`: the build. `tests/`: its tests.
 
 ## Regenerate the skills
 
-When a guide changes, fetch both and rebuild:
+When a guide changes, fetch them all and rebuild:
 
 ```sh
 curl -fsS https://carbium.sh/skill.md -o source/carbium-skill.md
+rm -f source/carbium-skill-*.md   # an area the index no longer links shows as a deleted file
+for url in $(grep -o 'https://carbium\.sh/skill/[a-z0-9-]*\.md' source/carbium-skill.md | sort -u); do
+  curl -fsS "$url" -o "source/carbium-skill-$(basename "$url")"
+done
 curl -fsS https://carbium.io/docs/dca/skill.md -o source/carbium-dca-skill.md
 python3 scripts/build-skills.py source/carbium-skill.md source/carbium-dca-skill.md
 python3 -m unittest discover -s tests
@@ -77,13 +83,18 @@ python3 -m unittest discover -s tests
 Then raise the patch version in the same commit, the same in every manifest that carries one (the three `plugin.json`
 files and the Claude Code and Cursor marketplace files). Claude Code keeps an installed plugin on its cached copy until
 that version changes. The tests fail when the versions differ, and CI fails when the skills changed and the version
-did not. After the push, tag the commit `v<version>` and publish a GitHub release for the tag. A daily run compares both
-guides with the copies here and opens an issue when one differs.
+did not. After the push, tag the commit `v<version>` and publish a GitHub release for the tag. A daily run compares
+carbium.sh/skill.md, every area file it links and the DCA guide with the copies here, and opens an issue when one
+differs or an area file is added or dropped.
 
-The build needs only the standard library of Python 3. It cuts each guide at its `##` headings as its entry in the
-`GUIDES` table in the script lists them, and stops on a heading the entry doesn't have. Add one line for it there with
-the file it goes to. A section after the reference sections can only go to `SKILL.md`. The one edit the build makes is
-to front matter: a description that is not quoted gets double quotes, so it parses as YAML.
+The build needs only the standard library of Python 3. It reads `source/carbium-skill.md` and the area files it links
+as one guide: the index, then each area file's sections in the order its `GUIDES` entry lists the areas. It leaves
+out only each area file's own front matter and its line pointing back to the index, and stops when an area file is
+missing, the index links other areas, or an area file opens differently. An area the index adds or drops is added to
+or removed from that entry, with its sections. It cuts each guide at its `##` headings as its entry in the `GUIDES`
+table in the script lists them, and stops on a heading the entry doesn't have. Add one line for it there with the
+file it goes to. A section after the reference sections can only go to `SKILL.md`. The one edit the build makes is to
+front matter: a description that is not quoted gets double quotes, so it parses as YAML.
 
 The build adds only navigation: the Reference files table in `SKILL.md`, a contents list at the top of each reference
 file, a line in each file whose `#` links name headings in other files saying which file holds each one, and a line in

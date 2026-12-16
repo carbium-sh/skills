@@ -2,36 +2,35 @@
 
 Contents, with the line each part starts on in this file:
 
-- Rules an agent must follow: line 22
-- Auth carriers (handshake): line 36
-- Handshake refusals (HTTP, before the upgrade): line 50
-- Limits: line 72
-- Billing (credits): line 94
-- Subscription methods served: line 118
-- Coverage: what each subscription actually sees: line 164
-- blockSubscribe: line 202
-- signatureSubscribe semantics: line 216
-- Errors inside an open socket (JSON-RPC replies to your request): line 224
-- Server close codes: line 266
-- Quick start: line 287
-- Robust client (Node, `npm i ws`): line 331
-- Common mistakes: line 525
+- Rules an agent must follow: line 21
+- Auth carriers (handshake): line 35
+- Handshake refusals (HTTP, before the upgrade): line 49
+- Limits: line 65
+- Billing (credits): line 86
+- Subscription methods served: line 103
+- Coverage: what each subscription actually sees: line 149
+- blockSubscribe: line 211
+- signatureSubscribe semantics: line 222
+- Errors inside an open socket (JSON-RPC replies to your request): line 230
+- Server close codes: line 268
+- Quick start: line 289
+- Robust client (Node, `npm i ws`): line 334
 
 Endpoint: `wss://services.carbium.sh` on port 443, the same domain and key as RPC. The wire protocol is Solana's (agave) pubsub: send `xSubscribe`, get back a numeric subscription id, then receive `xNotification` frames until you send `xUnsubscribe` or the socket closes.
 
 ### Rules an agent must follow
 
-1. Authenticate with the **full raw key** (`c_serv_…`). The short prefix the dashboard shows (`c_serv_` plus four characters) gets `401 unknown api key`.
-2. Open **one socket and reuse it** for many subscriptions: up to 1,000 per socket. Open another socket only past that, and stay inside your plan's connection cap (see Limits).
-3. **Wait for each subscribe's reply** before you count the subscription as live. The reply's `result` is the subscription id. The server always sends that reply before the first notification for the id.
+1. Authenticate with the **full raw key** (`c_serv_…`), not the dashboard's short prefix.
+2. Open **one socket and reuse it** for up to 1,000 subscriptions; open another only past that, inside your plan's connection cap (see Limits).
+3. **Wait for each subscribe's reply**: its `result` is the subscription id, and it always comes before the first notification for that id.
 4. Route notifications by `params.subscription`, not by your request `id`.
 5. Subscription ids are **not stable across connections**. After any reconnect, re-send every subscribe and map the new ids.
 6. Nothing is replayed. After any disconnect, re-read the state you care about over HTTPS RPC (`getAccountInfo`, `getSignatureStatuses`, …).
-7. Your client must answer server pings. Browsers, Node 22+ global `WebSocket` and the `ws` package do this automatically. Do not block the event loop for long stretches.
-8. Read fast. A socket whose outbound queue fills is closed with `1013 slow_consumer`.
-9. A `signatureSubscribe` ends itself after its one notification. Never unsubscribe it afterwards. If you do, the answer is `-32602 "Invalid subscription id."`, which is harmless.
-10. Send subscribes at no more than 500 per second per account. Keep about 32 unanswered requests in flight per socket. That is advice, not a server limit; the server closes a socket that leaves more than 64 replies unread with `1013 slow_consumer`.
-11. Only the subscribe/unsubscribe methods below and `getVersion` work over the socket. Every other JSON-RPC method answers `-32601 "method not found"`, so send it to `https://services.carbium.sh` over HTTPS.
+7. Answer server pings (browsers, Node 22+ `WebSocket` and the `ws` package do it for you) and do not block the event loop for long.
+8. Read fast: a socket whose outbound queue fills is closed `1013 slow_consumer`.
+9. A `signatureSubscribe` ends itself after its one notification; do not unsubscribe it.
+10. Send at most 500 subscribes per second per account, with about 32 unanswered requests per socket (see Limits).
+11. Only the methods below and `getVersion` work over the socket; every other method answers `-32601 "method not found"`: send it over HTTPS.
 
 ### Auth carriers (handshake)
 
@@ -49,34 +48,27 @@ The server reads the first of these that is present:
 
 ### Handshake refusals (HTTP, before the upgrade)
 
-These come back as a plain HTTP response with the body `{"error":{"message":"<text>"}}`. There is no JSON-RPC code and no `error.data` here. Browsers and the Node global `WebSocket` cannot see the status: they report an `error` event and then a close with code `1006`. The `ws` package exposes the status through its `unexpected-response` event.
+A plain HTTP response with the body `{"error":{"message":"<text>"}}`, no JSON-RPC code. Browsers and the Node global `WebSocket` see only an `error` event and a close `1006`; the `ws` package shows the status in its `unexpected-response` event.
 
 | HTTP | `error.message` | Retry-After | Meaning | What to do |
 |---|---|---|---|---|
 | 401 | `missing api key` | no | No carrier found | Attach the key. Do not retry unchanged. |
-| 401 | `unknown api key` | `1` | No key matched (typo, the prefix instead of the full key, or a rotated key) | Fix the key. Stop. |
-| 401 | `api key suspended: the plan term ended; renew on the dashboard` | `1` | Plan term ended | Renew. Stop. |
-| 401 | `api key suspended; contact support` | `1` | Suspended for another reason | Contact support. Stop. |
-| 401 | `api key revoked` | `1` | Key revoked | Mint a new key. Stop. |
-| 401 | `api key disabled; contact support` | `1` | Key banned | Contact support. Stop. |
-| 403 | `api key is not enabled for websocket` | no | The key does not carry the WebSocket plane | Enable WebSocket on the key in the dashboard. Stop. |
-| 403 | `client ip address is not on this api key's allowlist; add it on the dashboard or with PATCH /v1/keys/{id}/allowlist` | no | The key has an IP allowlist and your address is not on it | Add the address on the dashboard or with `PATCH /v1/keys/{id}/allowlist`, or connect from a listed address. Stop. |
+| 401 / 403 | any key refusal: `unknown api key`, `api key suspended: the plan term ended; renew on the dashboard`, `api key suspended; contact support`, `api key revoked`, `api key disabled; contact support`, `api key is not enabled for websocket`, or `client ip address is not on this api key's allowlist; add it on the dashboard or with PATCH /v1/keys/{id}/allowlist` | `1` on a 401 | The key, its scope or your address is refused | Do not retry, except after `api key suspended: the plan term ended; renew on the dashboard`: the account moves to Free within about a minute, and then the key works at Free limits; renew on the dashboard to keep the plan. Each message and its fix: Key states in [Account](https://carbium.sh/skill/account.md). |
 | 429 | `rate limit exceeded` | ≥ `1` s | More than 500 handshakes/s per account (burst 1024) | Wait Retry-After, then retry with jittered backoff. |
-| 429 | `connection or subscription cap exceeded` | `1` | The account already holds its tier's connection count (table below) | Close an unused socket, then retry with backoff. After an unclean drop the server keeps the old socket's slot until it detects the dead peer (up to about 5.5 minutes, the no-pong limit), so keep retrying with backoff. |
+| 429 | `connection or subscription cap exceeded` | `1` | The account already holds its tier's connection count (table below) | Close an unused socket, then retry with backoff. An uncleanly dropped socket holds its slot until the no-pong limit (about 5.5 minutes). |
 | 429 | `overloaded or draining` | `1` | The server is restarting or shedding load | Retry with jittered backoff (1–5 s). |
-| 429 | `free tier limit for your network reached: all free keys calling from one subnet share one request budget; retry after Retry-After, or upgrade for a limit of your own` | ≥ `1` s | Free plan only: all free keys calling from your network (subnet) share one budget, and each handshake and each subscribe spends from it | Wait Retry-After, then retry with jittered backoff, or upgrade for a limit of your own. |
-| 429 | `free tier at capacity on this node: all free traffic shares one budget; retry after Retry-After, or upgrade` | ≥ `1` s | Free plan only: all free traffic on the server shares one budget | Wait Retry-After, then retry with jittered backoff, or upgrade. |
+| 429 | `free tier limit for your network reached: all free keys calling from one subnet share one request budget; retry after Retry-After, or upgrade for a limit of your own` | ≥ `1` s | Free plan: your network's shared free budget (each handshake and subscribe spends from it) | Wait Retry-After, then retry with jittered backoff, or upgrade. |
+| 429 | `free tier at capacity on this node: all free traffic shares one budget; retry after Retry-After, or upgrade` | ≥ `1` s | Free plan: all free traffic shares one budget | Wait Retry-After, then retry with jittered backoff, or upgrade. |
 
-Any GET without `Upgrade: websocket` is routed to the RPC plane and is not a WebSocket answer. Measured live: `404`.
+A GET without `Upgrade: websocket` goes to the RPC plane and gets a bodiless `404`.
 
 ### Limits
 
 | Limit | Value |
 |---|---|
-| Concurrent connections, and subscriptions across them, per account (all keys of the account combined) | 5 / 150 / 250 / 1,000 connections and 10 / 5,000 / 20,000 / 50,000 subscriptions (FREE / DEV / BUSINESS / PRO) |
-| Subscriptions per connection, every plan | 1,000 |
-| Subscribe rate per account (GCRA), every plan | 500/s, burst 1,024 |
-| Handshake rate per account (GCRA, separate bucket), every plan | 500/s, burst 1,024 |
+| Connections and subscriptions per account (all keys) | 5 / 150 / 250 / 1,000 connections and 10 / 5,000 / 20,000 / 50,000 subscriptions (FREE / DEV / BUSINESS / PRO) |
+| Subscriptions per connection | 1,000 |
+| Subscribes, and handshakes (a separate bucket), per account | 500/s each, burst 1,024 |
 
 | Socket property | Value |
 |---|---|
@@ -89,14 +81,14 @@ Any GET without `Upgrade: websocket` is routed to the RPC plane and is not a Web
 | Close if no pong | more than 300 s since your last pong, checked on each 30 s ping tick, so 300–330 s → `1001 no_pong` |
 | Close if no inbound frame at all | 900 s → `1001 idle_timeout`. Pongs count as inbound frames, so a client that answers pings never hits this, and a silent client hits `no_pong` first. |
 
-An unsubscribe frees the slot at once, and so does a signature subscription's final notification. Closing a socket frees all its subscriptions and its connection slot. Close cleanly (`ws.close(1000)`) so the slot frees immediately. This matters most on plans with few connections (see Limits).
+An unsubscribe, or a signature subscription's final notification, frees its slot at once. Close cleanly (`ws.close(1000)`) so the socket's connection slot frees at once too.
 
 ### Billing (credits)
 
-There are two charges, both taken from the account's credit balance:
+Two charges, both from the account's credits:
 
-1. **Per subscribe**, charged once when the subscribe is accepted. Unsubscribing does not refund it, with one exception: an `accountSubscribe` that never sent a notification is refunded in full when it closes (unsubscribe or socket close).
-2. **Per byte streamed**: 20 credits per MiB (1,048,576 bytes) of text frames the server sends you, notifications and replies alike. Metered every second and recorded as `wsStreamBytes`.
+1. **Per subscribe**, once, when it is accepted (table below). An unsubscribe does not refund it.
+2. **Per byte**: 20 credits per MiB (1,048,576 bytes) of text frames sent to you, notifications and replies alike, metered every second as `wsStreamBytes`.
 
 | Subscribe | Credits |
 |---|---|
@@ -105,15 +97,8 @@ There are two charges, both taken from the account's credit balance:
 | `programSubscribe`, `logsSubscribe` with `"all"` / `"allWithVotes"`, `blockSubscribe` | 10 |
 | `priceSubscribe` | 0 (its bytes are billed as above) |
 
-Not charged:
-- Subscribes refused for bad params (`-32602`).
-- Subscribes refused for coverage (`-32010`), rate (`-32005`), caps (`-32005`) or credits still loading (`-32005` `CREDITS_PENDING`).
-- Subscribes whose upstream bind timed out or failed.
-- An `accountSubscribe` that closes without ever sending a notification (debited at subscribe, refunded at close).
-
-Rate and cap checks still count against the subscribe rate before params are validated. If the byte meter cannot debit, the socket is closed `1008 credits_exhausted` when the account's credits are spent, and `1013 credits_pending` when the account has credits this node has not loaded yet: reconnect after about 1 s and re-subscribe.
-
-A cold burst (the first subscribes after an idle period) is admitted against a 50,000-credit allowance until your balance is confirmed, about 1 s later. A burst worth more than 50,000 credits inside that second can be refused `-32005` `CREDITS_PENDING` on a funded account: resend after `error.data.retryAfterMs` (1000). The firehoses are heavy on bytes: a `blockSubscribe("all")` with `full` details can send MB-sized frames.
+Not charged: any refused subscribe, an upstream bind that timed out or failed, and an `accountSubscribe` that never notified (refunded at close). Refused subscribes still spend the subscribe rate. When the byte meter cannot debit, the socket closes `1008 credits_exhausted` or `1013 credits_pending` (see Server close codes).
+A cold burst (the first subscribes after an idle period) is admitted against a 50,000-credit allowance until your balance is confirmed, about 1 s later; past that it can get `-32005` `CREDITS_PENDING`: resend after `error.data.retryAfterMs` (1000). A `blockSubscribe("all")` with `full` details can send MB-sized frames.
 
 ### Subscription methods served
 
@@ -133,12 +118,12 @@ Commitment values accepted: `processed`, `confirmed`, `finalized`. The legacy na
 | `getVersion` | (reply only) | none | none | 0 |
 
 Option rules:
-- Any option key not listed above is refused: `-32602 "requested subscription option is not supported"`. This covers `withContext`, `sortResults`, `enableReceivedNotification: true` and unknown keys. `blockSubscribe` answers with its own messages: `transactionDetails: "accounts"` gets `"blockSubscribe does not support transactionDetails=accounts"`, and an unknown key gets `"blockSubscribe option is not supported"`. `minContextSlot` is accepted and ignored.
-- `slotSubscribe`, `rootSubscribe` and `slotsUpdatesSubscribe` take **no** params. Sending a config object, e.g. `[{"commitment":"finalized"}]`, is refused: `-32602 "subscribe takes at most 2 params"`.
+- Any option not listed is refused `-32602` (`withContext`, `sortResults`, `enableReceivedNotification: true`, unknown keys; `blockSubscribe` has its own messages). `minContextSlot` is accepted and ignored.
+- `slotSubscribe`, `rootSubscribe` and `slotsUpdatesSubscribe` take **no** params; a config object gets `-32602 "subscribe takes at most 2 params"`.
 - `programSubscribe` filters: each element is exactly one of `{"dataSize": <u64>}` or `{"memcmp": {"offset": <u64>, "bytes": "<string>", "encoding"?: "base58" | "base64" | "bytes"}}`. Order matters.
 - Send `encoding` explicitly. `base64` is the most compact for account data.
 
-Request and reply framing, measured live:
+Request and reply framing:
 
 ```json
 > {"jsonrpc":"2.0","id":1,"method":"slotSubscribe"}
@@ -148,7 +133,7 @@ Request and reply framing, measured live:
 < {"jsonrpc":"2.0","result":true,"id":2}
 ```
 
-Notification `params.result` shapes, measured live (the JSON key order in `params` is `subscription`, then `result`):
+Notification `params.result` shapes (the key order in `params` is `subscription`, then `result`):
 
 | Notification | `params.result` |
 |---|---|
@@ -163,7 +148,7 @@ Notification `params.result` shapes, measured live (the JSON key order in `param
 
 ### Coverage: what each subscription actually sees
 
-The socket is fed from the node's stream, not from a full validator pubsub. **Transactions are complete**, so `logsSubscribe`, `signatureSubscribe` and `blockSubscribe` see every transaction, including failed ones. Since Alpenglow, blocks carry no vote transactions, so no subscription sees votes. **Accounts are covered by owner:**
+The socket is fed from the API's own stream, not a full validator pubsub. **Transactions are complete**: `logsSubscribe`, `signatureSubscribe` and `blockSubscribe` see every transaction, failed ones included. Mainnet blocks carry no vote transactions, so no subscription sees votes. **Accounts are covered by owner:**
 
 - `programSubscribe` is accepted only for these owners. Any other program answers `-32010 "filter not in v1 coverage; request provisioning"` (`data.reason` `PROGRAM_NOT_PROVISIONED`), and is not charged.
 
@@ -196,17 +181,38 @@ whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc    Orca Whirlpool
 ww3st35u7nDFdAypP8nXjyCQy9cUMp9i1cuAJq2JKgL
 ```
 
-- `accountSubscribe` is **accepted for any address but notifies only for accounts the stream carries**: accounts owned by the programs above; accounts owned by these programs, which `programSubscribe` refuses: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`; the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory; System accounts closing to 0 lamports; and System, Stake and Vote accounts holding more than 1,000,000 SOL. For an account outside that set (a plain SOL wallet, an account owned by an uncovered program), the subscribe is acked, **no notification arrives**, and its 1 credit is refunded when the subscription closes. Measured: an account owned by `T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt` changed lamports twice within 8 s over RPC and sent nothing in 15 s over WS.
+- `accountSubscribe` accepts any address but notifies only for the accounts the stream carries:
+  - accounts owned by the programs above, or by the programs below (which `programSubscribe` refuses);
+  - the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory;
+  - System accounts closing to 0 lamports, and System, Stake and Vote accounts holding more than 1,000,000 SOL.
+
+  Otherwise (a plain SOL wallet, an account of an uncovered program) the subscribe is acked, **no notification arrives**, and its 1 credit is refunded at close.
+
+```
+ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL
+AddressLookupTab1e1111111111111111111111111
+MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms
+SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy
+SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY
+SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn
+ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA
+REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2
+5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx
+5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h
+9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp
+9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP
+DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1
+HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq
+goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE
+pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ
+```
 - To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (1 credit; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
 
 ### blockSubscribe
 
-Assembled by the server from the transaction stream; not a validator passthrough. Live today. `voteSubscribe` is refused (`-32601`): Alpenglow (mainnet, from 2026-10-21) takes vote transactions out of blocks, so it would never fire.
-
 - `blockSubscribe` filter: `"all"`, or `{"mentionsAccountOrProgram":"<pubkey>"}`. With a mentions filter, a notification is sent only for blocks that contain a matching transaction, and it carries only the matching transactions.
 - **Always send `"maxSupportedTransactionVersion": 1`.** Mainnet carries version-1 transactions. With it set, each `full` transaction carries `"version"` (`"legacy"`, `0` or `1`). With `0`, a block holding a v1 transaction arrives as `{"slot":N,"block":null,"err":{"UnsupportedTransactionVersion":1}}`.
-- Not served: the `processed` commitment, `jsonParsed` and `base64+zstd` encodings, and `transactionDetails: "accounts"`. Each refusal is listed below.
-- Use `transactionDetails: "signatures"` or `"none"` plus `showRewards: false` unless you need full transactions. Frames are much smaller, so they cost fewer byte credits and carry less risk of `1013`.
+- Use `transactionDetails: "signatures"` or `"none"` plus `showRewards: false` unless you need full transactions. Smaller frames cost fewer byte credits and risk less `1013`.
 - If the stream feeding the socket loses continuity, every socket with a live subscription of any kind (not only `blockSubscribe`) is closed `1012 stream_gap_reseed_required`.
 
 ```json
@@ -215,9 +221,9 @@ Assembled by the server from the transaction stream; not a validator passthrough
 
 ### signatureSubscribe semantics
 
-- You get one notification at the requested commitment, `{"context":{"slot":N},"value":{"err":null}}`. Then the server ends the subscription and frees its slot. The 1 credit stays charged.
-- `signatureUnsubscribe` on an ended or unknown id answers `{"error":{"code":-32602,"message":"Invalid subscription id."}}`. Treat this as success. Before the notification arrives, `signatureUnsubscribe` answers `true`.
-- `enableReceivedNotification: true` is refused (`-32602 "requested subscription option is not supported"`). There is no early `receivedSignature` frame.
+- You get one notification at the requested commitment. Then the server ends the subscription and frees its slot. The 1 credit stays charged.
+- `signatureUnsubscribe` answers `true` before the notification, and `-32602 "Invalid subscription id."` after it: treat that as success.
+- There is no early `receivedSignature` frame (`enableReceivedNotification: true` is refused).
 - Subscribe **before** you send the transaction. If you subscribe after it may already have landed, or after a reconnect, also call `getSignatureStatuses` over RPC: a notification is not guaranteed for a signature that confirmed before the subscription existed.
 - Bound the wait. If no notification arrives before the transaction's `lastValidBlockHeight` passes, check `getSignatureStatuses`. If it is not found, the transaction expired.
 
@@ -230,18 +236,18 @@ Shape: `{"jsonrpc":"2.0","error":{"code":C,"message":"…","data":{…}?},"id":<
 | -32005 | `rate limit exceeded` | `RATE_LIMITED` (retryable, `retryAfterMs`) | More than 500 subscribes/s per account past the 1,024 burst | Wait `retryAfterMs`, resend. Pace subscribes. |
 | -32005 | `connection or subscription cap exceeded` | `SLOT_CAP_EXCEEDED` (retryable, no `retryAfterMs`) | The socket's cap (1,000) or the account's subscription cap (see Limits) is reached | Do not loop. Unsubscribe unused ids. At the socket cap, open another socket. At the account cap, upgrade. |
 | -32005 | `overloaded or draining` | `LOAD_SHED` (retryable, `retryAfterMs` 1000) | Server shedding | Wait `retryAfterMs`, resend. |
-| -32005 | `free tier limit for your network reached: all free keys calling from one subnet share one request budget; retry after Retry-After, or upgrade for a limit of your own` | `FREE_SUBNET_LIMITED` (retryable, `retryAfterMs`) | Free plan only: your network's shared free budget is spent | Wait `retryAfterMs`, resend, or upgrade. |
-| -32005 | `free tier at capacity on this node: all free traffic shares one budget; retry after Retry-After, or upgrade` | `FREE_TIER_BUSY` (retryable, `retryAfterMs`) | Free plan only: the server's shared free budget is spent | Wait `retryAfterMs`, resend, or upgrade. |
-| -32005 | `credits for this account are still loading on this node; retry after Retry-After` | `CREDITS_PENDING` (retryable, `retryAfterMs` 1000) | The server has not loaded the account's credits yet (a new account's first subscribes, a burst that spent this server's share, or just after a server restart). The socket stays open. | Wait `retryAfterMs`, resend. |
-| -32001 | `client ip address is not on this api key's allowlist; add it on the dashboard or with PATCH /v1/keys/{id}/allowlist` | `IP_NOT_ALLOWED` (not retryable) | The key's allowlist changed after this socket opened and no longer holds the address it connected from | Add the address, or reconnect from a listed address. Do not resend unchanged. |
+| -32005 | `free tier limit for your network reached: ...` | `FREE_SUBNET_LIMITED` (retryable, `retryAfterMs`) | Free plan: your network's shared free budget is spent | Wait `retryAfterMs`, resend, or upgrade. |
+| -32005 | `free tier at capacity on this node: ...` | `FREE_TIER_BUSY` (retryable, `retryAfterMs`) | Free plan: the shared free budget is spent | Wait `retryAfterMs`, resend, or upgrade. |
+| -32005 | `credits for this account are still loading on this node; retry after Retry-After` | `CREDITS_PENDING` (retryable, `retryAfterMs` 1000) | The account's credits are still loading. The socket stays open. | Wait `retryAfterMs`, resend. |
+| -32001 | `client ip address is not on this api key's allowlist; ...` | `IP_NOT_ALLOWED` (not retryable) | The key's allowlist changed after this socket opened and no longer holds the address it connected from | Add the address, or reconnect from a listed address. Do not resend unchanged. |
 | -32005 | `upstream subscription acceptance timed out` | none | The upstream did not ack within 5 s (not charged) | Resend after 1–5 s with backoff. |
 | -32005 | `upstream subscription unavailable, retry` | none | Upstream feed reconnecting (not charged) | Resend after 1–5 s with backoff. |
 | -32005 | `synthesised subscription upstream is unavailable, retry` | none | Block feed not ready (not charged) | Resend after 1–5 s with backoff. |
 | -32002 | `credits exhausted` | `CREDITS_EXHAUSTED` (not retryable, `retryAfterMs` 1000) | The account's remaining credits cannot cover the subscribe | Buy a plan or upgrade. |
 | -32010 | `filter not in v1 coverage; request provisioning` | `PROGRAM_NOT_PROVISIONED` | `programSubscribe` owner outside coverage | Ask support to provision the program. Meanwhile use `logsSubscribe` mentions or the gRPC stream. |
 | -32601 | `method not found` | none | Any method other than those listed (e.g. `getSlot`, `transactionSubscribe`) | Send RPC methods over HTTPS. Use the methods above for push. |
-| -32601 | `blockSubscribe not enabled` | `METHOD_NOT_SERVED` | `blockSubscribe` is turned off on this server (it is on today) | Use the gRPC stream or RPC `getBlock`. |
-| -32601 | `voteSubscribe not served: Alpenglow removes vote transactions from blocks` | `METHOD_NOT_SERVED` | `voteSubscribe` | Votes are not transactions under Alpenglow; read slot status for finality. |
+| -32601 | `blockSubscribe not enabled` | `METHOD_NOT_SERVED` | `blockSubscribe` is turned off | Use the gRPC stream or RPC `getBlock`. |
+| -32601 | `voteSubscribe not served: Alpenglow removes vote transactions from blocks` | `METHOD_NOT_SERVED` | `voteSubscribe` | Mainnet blocks carry no votes; read slot status for finality. |
 | -32600 | `invalid request: no method` | none | Frame has no `method`, or is not JSON (then `id` is `null`) | Fix the frame. |
 | -32600 | `invalid request` | none | `method` is not a string | Fix the frame. |
 | -32602 | `params must be a JSON array` | none | `params` not an array | Fix. |
@@ -254,11 +260,7 @@ Shape: `{"jsonrpc":"2.0","error":{"code":C,"message":"…","data":{…}?},"id":<
 | -32602 | `commitment must be processed, confirmed, or finalized` | none | Bad commitment | Fix. |
 | -32602 | `at most 4 filters` | none | More than 4 `programSubscribe` filters | Fix. |
 | -32602 | `requested subscription option is not supported` | none | Unknown option, `withContext`, `sortResults`, `enableReceivedNotification:true`, or `dataSlice` with `jsonParsed` | Remove the option. |
-| -32602 | `blockSubscribe params must be a JSON array` / `blockSubscribe takes at most 2 params` / `blockSubscribe requires a filter ("all" or {mentionsAccountOrProgram})` / `blockSubscribe config must be an object` | none | Bad block params | Fix. |
-| -32602 | `blockSubscribe commitment must be confirmed or finalized` / `blockSubscribe does not support the processed commitment` | none | Bad block commitment | Use `confirmed` or `finalized`. |
-| -32602 | `blockSubscribe does not support jsonParsed (use json, base64, or base58)` / `blockSubscribe does not support the base64+zstd encoding (use base64, base58, or json)` / `blockSubscribe encoding must be json, base64, or base58` | none | Bad block encoding | Fix. |
-| -32602 | `blockSubscribe does not support transactionDetails=accounts` / `blockSubscribe transactionDetails must be full, signatures, or none` | none | Bad details | Fix. |
-| -32602 | `blockSubscribe showRewards must be a boolean` / `blockSubscribe maxSupportedTransactionVersion must be a non-negative integer` / `blockSubscribe option is not supported` | none | Bad block option | Fix. |
+| -32602 | `blockSubscribe ...`, one message per bad params array, filter, config, commitment, encoding, `transactionDetails`, `showRewards`, `maxSupportedTransactionVersion` or option | none | Bad block params | Fix as the message says; `confirmed` or `finalized` only. |
 | -32602 | `Invalid subscription id.` | none | `signatureUnsubscribe` for an ended or unknown id | Ignore: it is already gone. |
 
 `xUnsubscribe` for an id you do not hold (any method except signature) answers `{"result":false}`. `getVersion` answers `{"solana-core":"<version>","feature-set":0,"carbium":"csocket"}`.
@@ -269,17 +271,17 @@ Every close the server starts carries a code and a reason string. Close codes ar
 
 | Code | Reason | Cause | What the client must do |
 |---|---|---|---|
-| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications (more than 8,192 frames or 8 MiB while a `blockSubscribe` or `priceSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then fix the cause: do less work per message, split subscriptions over more sockets, narrow filters, use `base64` / `signatures` instead of `jsonParsed` / `full`. |
+| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications (8,192 frames or 8 MiB while a `blockSubscribe` or `priceSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then read faster, split over more sockets, narrow filters, or use `base64` / `signatures`. |
 | 1013 | `delivery_overload_retry` | Server ordered-delivery capacity was exhausted. The socket is closed rather than delivering out of order. | Reconnect with jittered backoff (≥ 1 s), resubscribe, re-read state. |
-| 1013 | `credits_pending` | The byte meter could not debit, but the account has credits: this node has not loaded them yet (its share here ran out before the refill, or the node re-registered). The bytes already sent are billed. | Reconnect after about 1 s and re-subscribe; do not buy anything. If the subscribes answer `-32005` `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
+| 1013 | `credits_pending` | The byte meter could not debit while the account's credits are still loading. The bytes already sent are billed. | Reconnect after about 1 s and resubscribe; if a subscribe answers `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
 | 1001 | `no_pong` | No pong for more than 300 s | Reconnect, resubscribe. Make sure pings are answered and the event loop is not blocked. |
 | 1001 | `idle_timeout` | No inbound frame of any kind for 900 s | Reconnect, resubscribe. |
-| 1001 | `server_shutdown` | Planned shutdown. Reserved: a restart today closes with `1012 draining`. | Reconnect with jitter, resubscribe, re-read state. |
+| 1001 | `server_shutdown` | Planned shutdown | Reconnect with jitter, resubscribe, re-read state. |
 | 1012 | `draining` | Server restart or redeploy | Reconnect after 250–1000 ms jitter, resubscribe, re-read state. |
 | 1012 | `stream_gap_reseed_required` | The upstream feed lost continuity. Your subscriptions are gone and anything in the gap is lost. | Reconnect, resubscribe, and **re-read all derived state over RPC** before trusting new notifications. |
-| 1008 | `credits_exhausted` | The per-byte meter could not debit the account | Stop streaming. Reconnect once after about 5 s: the handshake succeeds, and if the balance really is empty the subscribes answer `-32002`. Then stop, and buy a plan or upgrade. If they answer `-32005` `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
-| 1008 | `key_revoked` | The socket's key was revoked, rotated or deleted, or its account was deleted. Checked every second; the socket closes within about 2 s. | Stop. Reconnect only with a live key: the old one is refused at the handshake (401 `api key revoked`, or `unknown api key` after a rotate). |
-| 1008 | `key_suspended` | The socket's key or its account was suspended | Stop. A reconnect is refused with the reason (see Key states): renew, or contact support. |
+| 1008 | `credits_exhausted` | The per-byte meter could not debit the account | Reconnect once after about 5 s. If the subscribes answer `-32002`, stop and buy a plan or upgrade; if `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
+| 1008 | `key_revoked` | The socket's key was revoked, rotated or deleted, or its account was deleted (the socket closes within about 2 s) | Stop. Reconnect only with a live key. |
+| 1008 | `key_suspended` | The socket's key or its account was suspended | Stop. A reconnect is refused with the reason (see [Key states](https://carbium.sh/skill/account.md)): renew, or contact support. |
 | 1008 | `key_banned` | The socket's key or its account was disabled | Stop and contact support. |
 | 1000 | (empty) | Echo of your own close | Nothing. |
 | 1006 | (no close frame) | Network drop, a frame you sent over 65,536 bytes, a server write stalled over 10 s, or a refused handshake seen from a browser or the Node global WebSocket | Reconnect with exponential backoff (0.5 s doubling to 30 s, with jitter). |
@@ -310,8 +312,9 @@ const ws = new WebSocket("wss://services.carbium.sh", ["api-key." + key]);
 ```js
 import { Connection, PublicKey } from "@solana/web3.js";
 const KEY = process.env.CARBIUM_KEY;
-const conn = new Connection("https://services.carbium.sh/?api-key=" + KEY, {
-  wsEndpoint: "wss://services.carbium.sh/?api-key=" + KEY,
+const conn = new Connection("https://services.carbium.sh", {
+  httpHeaders: { "x-api-key": KEY }, // a header keeps the key out of URLs and logs
+  wsEndpoint: "wss://services.carbium.sh/?api-key=" + KEY, // web3.js cannot set WebSocket headers
   commitment: "confirmed",
 });
 const id = conn.onAccountChange(new PublicKey("SysvarC1ock11111111111111111111111111111111"), (acc, ctx) => console.log(ctx.slot, acc.lamports), { commitment: "confirmed", encoding: "base64" });
@@ -330,7 +333,8 @@ for await (const n of slots) console.log(n.slot); // the loop throws when the so
 
 ### Robust client (Node, `npm i ws`)
 
-This client reconnects with backoff and resubscribes on reconnect. It maps local handles to server ids, handles every close code and refusal above, watches the server's 30 s pings, paces subscribes, and ends signature subscriptions on their final notification. It was run against the live service.
+It reconnects with backoff, resubscribes and handles every close code and refusal above.
+
 
 ```js
 // carbium-ws.mjs: a reconnecting subscription client for wss://services.carbium.sh
@@ -521,15 +525,4 @@ function confirm(c, signature, commitment = "confirmed", ms = 90_000) {
   });
 }
 ```
-
-### Common mistakes
-
-- Expecting `accountSubscribe` on a plain wallet to fire. It is acked but stays silent (its credits are refunded when it closes). Use `logsSubscribe` mentions and RPC `getBalance`.
-- Sending `{"commitment":…}` to `slotSubscribe`, `rootSubscribe` or `slotsUpdatesSubscribe`. They take no params.
-- Two addresses in one `logsSubscribe` mentions list. Use one subscription per address.
-- `blockSubscribe` without `maxSupportedTransactionVersion: 1`, or with `processed` or `jsonParsed`.
-- Opening a socket per subscription. That hits your plan's connection cap (see Limits).
-- Reconnecting in a tight loop on `1008`, or on a 401/403 handshake. Those need a human: buy a plan, upgrade, fix the key, or enable the plane.
-- Treating notifications after a `1012 stream_gap_reseed_required` as a continuation. Re-read state first.
-- Calling RPC methods (`getSlot`, `getAccountInfo`) over the socket. They answer `-32601 "method not found"`, so use HTTPS.
 

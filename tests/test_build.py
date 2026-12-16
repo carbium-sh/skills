@@ -23,11 +23,26 @@ spec = importlib.util.spec_from_file_location("build_skills", SCRIPT)
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 GUIDE = SOURCE.read_text(encoding="utf-8")
+AREAS = build.GUIDES[MAIN]["areas"]
 # The guide without its closing Testing and Support sections, for the tests that add them: cut at the first of
 # them, found the way the build finds sections (outside code fences).
 _ROWS = GUIDE.split("\n")
 _AT = min((i for i in build.headings(_ROWS, "## ") if _ROWS[i][3:] in ("Testing", "Support")), default=len(_ROWS))
 BASE = "\n".join(_ROWS[:_AT]).rstrip("\n") + "\n"
+
+
+def area_text(area):
+    return SOURCE.with_name(f"{SOURCE.stem}-{area}.md").read_text(encoding="utf-8")
+
+
+def joined_guide():
+    """The main guide as the plugin must carry it, read here from the sources, not by the build: the index,
+    then each area file from its first ## heading on, a blank line between files where one ends without it."""
+    rows = GUIDE[:-1].split("\n")
+    for area in AREAS:
+        text = area_text(area)[:-1].split("\n")
+        rows += [""] * (rows[-1] != "") + text[next(i for i, row in enumerate(text) if row.startswith("## ")):]
+    return "\n".join(rows) + "\n"
 
 
 def unquoted(text):
@@ -48,17 +63,22 @@ def tree(folder):
     return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(Path(folder).rglob("*")) if p.is_file()}
 
 
-def build_with(guide=None, before=None, source=SOURCE, **settings):
-    """Runs build.build, the function the command line calls, with the guide or module settings
-    changed. Returns the BuildError text ("" when the build passes) and the files it wrote."""
+def build_with(guide=None, before=None, source=SOURCE, areas=None, **settings):
+    """Runs build.build, the function the command line calls, with the guide, its area files ({area: text},
+    None to leave one out) or module settings changed. Returns the BuildError text ("" when the build passes)
+    and the files it wrote."""
     saved = {name: getattr(build, name) for name in settings}
     for name, value in settings.items():
         setattr(build, name, value)
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            if guide is not None:
+            if guide is not None or areas:
                 source = Path(tmp) / "skill.md"
-                source.write_text(guide, encoding="utf-8")
+                source.write_text(GUIDE if guide is None else guide, encoding="utf-8")
+                for area in AREAS:
+                    text = (areas or {}).get(area, area_text(area))
+                    if text is not None:
+                        (Path(tmp) / f"skill-{area}.md").write_text(text, encoding="utf-8")
             if before:
                 before(Path(tmp) / "out" / MAIN)
             try:
@@ -128,19 +148,46 @@ class Split(unittest.TestCase):
 
     def test_the_index_stays_under_500_lines(self):
         lines = build_with()[1]["SKILL.md"].count(b"\n")
-        error, _ = build_with(insert(GUIDE, "## Read this first", ["- padding"] * (499 - lines)))
+        error, _ = build_with(insert(GUIDE, "## Read this first", ["-"] * (499 - lines)))
         self.assertEqual(error, "")
-        error, _ = build_with(insert(GUIDE, "## Read this first", ["- padding"] * (500 - lines)))
+        error, _ = build_with(insert(GUIDE, "## Read this first", ["-"] * (500 - lines)))
         self.assertTrue(error.startswith("carbium-solana-api/SKILL.md: 500 lines"), error)
 
     def test_an_oversized_reference_fails_the_build(self):
-        error, _ = build_with(insert(GUIDE, "## RPC (JSON-RPC 2.0 over HTTPS)", ["x" * 99] * 60))
+        pad = (build.REFERENCE_LIMIT[1] - len(build_with()[1]["references/rpc.md"])) // 100 + 20
+        error, _ = build_with(areas={"rpc": insert(area_text("rpc"), "## RPC (JSON-RPC 2.0 over HTTPS)", ["x" * 99] * pad)})
         self.assertRegex(error, r"references/rpc\.md: \d+ lines and 5[5-9]\d{3} bytes, limit 2000 lines and 55000 bytes")
+
+    def test_each_area_file_lands_in_the_skill(self):
+        files = build_with()[1]
+        for area, heading in (("rpc", b"## RPC (JSON-RPC 2.0"), ("stream", b"## Carbon Stream"),
+                              ("account", b"## Account, keys and billing")):
+            with self.subTest(area=area):
+                self.assertIn(heading, b"".join(files.values()))
+        self.assertNotIn(build.POINTER.encode(), b"".join(files.values()))
+
+    def test_an_area_file_the_index_links_must_be_there(self):
+        error, _ = build_with(areas={"das": None})
+        self.assertIn("skill-das.md: missing; it is the copy of https://carbium.sh/skill/das.md", error)
+
+    def test_the_index_must_link_exactly_the_areas_guides_lists(self):
+        error, _ = build_with(insert(GUIDE, "## Products", ["- New: [new.md](https://carbium.sh/skill/new.md)."]))
+        self.assertIn("it links the areas ['account', 'das', 'new', 'quote', 'rpc', 'stream', 'webhooks', 'websocket']",
+                      error)
+
+    def test_an_area_file_with_another_head_fails_the_build(self):
+        for change in (lambda t: t.replace(build.POINTER, build.POINTER + " Read it first.", 1),
+                       lambda t: t.replace("name: carbium-solana-api-rpc", "name: carbium-rpc", 1),
+                       lambda t: t.replace("\n\n" + build.POINTER, "\n\nA new line.\n\n" + build.POINTER, 1)):
+            with self.subTest(change=change):
+                error, _ = build_with(areas={"rpc": change(area_text("rpc"))})
+                self.assertIn("skill-rpc.md: expected its front matter (name carbium-solana-api-rpc), a blank line,", error)
 
     def test_the_das_section_has_its_own_file_and_row(self):
         files = build_with()[1]
         self.assertTrue(files["references/das.md"].startswith(b"## DAS: getAsset,"))
-        self.assertIn(b"| [references/das.md](references/das.md) | Rules; Limits;", files["SKILL.md"])
+        self.assertIn(b"| [references/das.md](references/das.md) | Quick start; A client with retries; Rules; Limits;",
+                      files["SKILL.md"])
 
     def test_a_split_part_has_its_own_file_and_its_section_says_where_it_went(self):
         files = build_with(GUIDES=with_main(splits={**build.GUIDES[MAIN]["splits"], "Batching": "references/batching.md"}))[1]
@@ -157,7 +204,11 @@ class Split(unittest.TestCase):
             with self.subTest(tail=tail):
                 error, files = build_with(BASE + tail)
                 self.assertEqual(error, "")
-                self.assertTrue(files["SKILL.md"].endswith(tail[1:].encode()))
+                self.assertIn(tail[1:].encode() + b"\n## Reference files\n", files["SKILL.md"])
+
+    def test_an_index_that_ends_with_the_table_ends_with_its_last_row(self):
+        index = build_with()[1]["SKILL.md"].decode()
+        self.assertRegex(index, r"\| \[references/cross-plane\.md\]\(references/cross-plane\.md\) \|[^\n]*\|\n\Z")
 
     def test_a_section_the_table_does_not_name_fails_the_build(self):
         tail = "\n## Testing\n\nHow to test.\n\n## Support\n\nWho to ask.\n\n## Benchmarks\n\nNumbers.\n"
@@ -365,8 +416,8 @@ def guide_lines(skill):
         if rel == "SKILL.md":
             rows = rows[rows.index("---", 1) + 1:]
             t = rows.index("## Reference files")
-            end = rows.index("", t + 4)
-            while NAVIGATION.match(rows[end + 1]) and rows[end + 2] == "":
+            end = rows.index("", t + 4) if "" in rows[t + 4:] else len(rows)
+            while end + 1 < len(rows) and NAVIGATION.match(rows[end + 1]) and rows[end + 2:end + 3] in ([""], []):
                 end += 2
             rows = rows[:t] + rows[end + 1:]
         else:
@@ -413,15 +464,15 @@ def lands_once(guide, files):
 
 class WordForWord(unittest.TestCase):
     def test_every_body_line_is_in_one_file_unchanged(self):
-        for skill, source in ((MAIN, SOURCE), ("carbium-dca", DCA_SOURCE)):
+        for skill, text in ((MAIN, joined_guide()), ("carbium-dca", DCA_SOURCE.read_text(encoding="utf-8"))):
             with self.subTest(skill=skill):
-                self.assertEqual(lands_once(source.read_text(encoding="utf-8"), guide_lines(skill)), [])
+                self.assertEqual(lands_once(text, guide_lines(skill)), [])
 
     def test_a_planted_reword_is_caught(self):
         files = guide_lines(MAIN)
         n = next(i for i, row in enumerate(files["references/rpc.md"]) if "validator" in row)
         files["references/rpc.md"][n] = files["references/rpc.md"][n].replace("validator", "upstream", 1)
-        problems = lands_once(GUIDE, files)
+        problems = lands_once(joined_guide(), files)
         self.assertTrue(any(p.startswith("0 in the files, 1 in the guide") for p in problems), problems)
         self.assertTrue(any(p.startswith("1 in the files, 0 in the guide") for p in problems), problems)
 
