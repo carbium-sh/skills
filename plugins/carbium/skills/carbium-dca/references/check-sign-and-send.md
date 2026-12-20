@@ -16,7 +16,7 @@ const feeOwner = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'   // Carbium's fe
 const tin = mintOf(inputMintAccount), tout = mintOf(outputMintAccount)   // each mint account {owner, data}, read through your own RPC
 if (!tin || !tout || tin.refuse || tout.refuse) throw new Error('a DCA cannot use this token')
 const ctx = { wallet, keeper: 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf', feeOwner, feeAccount: await ataOf(feeOwner, inputMint, tin.program),
-  wsolAccount: await ataOf(wallet, WSOL), inMint: inputMint, outMint: outputMint, inProgram: tin.program, outProgram: tout.program, maxSlippageBps: 300, maxPriorityLamports: 100_000 }
+  wsolAccount: await ataOf(wallet, WSOL), inMint: inputMint, outMint: outputMint, inProgram: tin.program, outProgram: tout.program, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 const want = { amountPerCycle: 10_000_000n, cycles: 2, intervalSecs: 86_400, firstTs: 0n, minOutE6: 0n, maxSlippageBps: 50, feeBps: quote.feeBps }
 const why = refusals('open', fromB64(built.txn_base64), want, ctx)
 if (why.length) throw new Error(why.join('; '))   // do not sign
@@ -51,7 +51,7 @@ The example's `signAndSend` is this step as one function.
 
 - Body: `{"txn_base64": "<the signed transaction>", "built_txn_base64": "<the build's own txn_base64>"}`. The answer has `signature`.
 - `/send` takes only a transaction this API built, signed by its owner alone, while its blockhash is valid ([Timing](#timing)).
-- A browser wallet may add its own instructions before it signs: a priority fee (compute budget instructions, at most 100,000 lamports) and Lighthouse guard assertions.
+- A browser wallet may add its own instructions before it signs: a priority fee (compute budget instructions, at most 1,000,000 lamports) and Lighthouse guard assertions.
 - Such a transaction is taken when `built_txn_base64` names the build it came from and every built instruction is still in it, unchanged and in order, with the same blockhash and fee payer.
 - The answer comes back as soon as the transaction is sent, before it lands. The service keeps re-sending until it lands or expires; confirm with `GET /position/{address}`.
 

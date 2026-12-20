@@ -1,6 +1,6 @@
 ---
 name: carbium-solana-api-quote
-description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health return route quotes and unsigned transactions across 19 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
+description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health return route quotes and unsigned transactions across 20 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
 ---
 
 Auth, errors, retry and limits that every area shares: https://carbium.sh/skill.md
@@ -31,7 +31,7 @@ curl -s https://services.carbium.sh -H "x-api-key: $CARBIUM_KEY" -H 'content-typ
 | `dst_mint` | base58 string | The output mint. Must differ from `src_mint`. |
 | `amount_in` | u64, as a JSON number or a decimal string | The input amount, in base units. Must be non-zero. Use a string above 2^53. |
 | `slippage_bps` | integer 0 to 5000 | Sets `minAmountOut`: 50 means 0.5%. Values above 5000 are refused. |
-| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 18 labels | Restricts the quote to these venue families (any in the venue table but `sanctum-lst`), one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
+| `dex` (optional; `dexes` is an alias) | a label string, or an array of 1 to 32 labels | Restricts the quote to these venue families (labels from the venue table), one hop from `src_mint` to `dst_mint` (it may split across their pools), never falling back to another venue. Each label is at most 32 characters from `[A-Za-z0-9._-]` and matches case-insensitively. Send `dex` or `dexes`, never both. Omit it to search every family, multi-hop and split. |
 | `txVersion` (optional) | number, 0 or 1 | 0 (default): a v0 transaction with address lookup tables, at most 1,232 B. 1: a v1 transaction with every address inline (no lookup tables), at most 4,096 B, for routes v0 cannot fit. v1 lifts the byte limit, not the 64-account limit: a route that needs more than 64 accounts is refused in both versions. v1 is built for every family; it has not yet been landed on `r-cpmm`, `m-dbc` or `m-dbc-hook` routes. Any other value is refused: `-32602` `txVersion must be 0 or 1`. |
 | `swapTag` (optional) | number, 0 or 1 | 0 (default): the router picks its instruction's form. 1: the plain form: its data starts with tag `0x01` and has no middle block, and each middle token account is created by its own idempotent instruction, paid and owned by your wallet and left open. Route, price, fee and floor are the same. v0 only: with `txVersion: 1` the quote is refused `-32602` `the quote upstream refused the request` with `error.data.code` `swap_tag_format`. Any other value is refused: `-32602` `swapTag must be 0 or 1`. |
 | `maxAccounts` (optional) | number, 1 to 64 | Account cap: the transaction loads, or the router instruction lists, at most this many. Omitted: none, but 64 under `swapTag: 1`. Out of range, it is refused `-32602` `the quote upstream refused the request` with `error.data.code` `bad_max_accounts`; any value that is not a whole number is refused `-32602` `maxAccounts must be a whole number`. |
@@ -65,9 +65,10 @@ Wrapped SOL is `So11111111111111111111111111111111111111112`. Use it for SOL at 
 | `pancakeswap-v3` | PancakeSwap v3 |
 | `byreal` | Byreal CLMM |
 | `xmm` | Carbium xMM (SOL/USDC) |
-| `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg; dex cannot pin it |
+| `caracal` | Caracal stable-coin pools |
+| `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg |
 
-Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the router serves, so `routePlan` can name a family you cannot pin.
+Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the router serves. The router decides which labels exist: a label it does not serve answers `-32052`, and its `error.data.known_dex` lists the labels it serves.
 
 Bonding-curve pools:
 - A token quotes on its curve and, after it migrates, on its pool (for example `pump-curve`, then `pump-amm`); no parameter is needed.
@@ -140,11 +141,10 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | HTTP | code | message (exact) | What to do |
 |---|---|---|---|
 | 400 | -32602 | a params message: a missing, malformed, out-of-range or unknown param, an alias sent beside its name, or `swapTag 1 carries no integrator fee` | Fix the request: the message names the param and its rule (see the params table). |
-| 400 | -32602 | `dex must be a venue-family label, or an array of them, matching [A-Za-z0-9._-]` | Fix the shape: 1 to 18 labels, each at most 32 characters. |
-| 400 | -32602 | `dex must name venue families: r-amm, r-cpmm, r-clmm, r-lpad, o-whirlpool, o-orca-v1, o-orca-v2, m-dlmm, m-damm, m-damm-v2, m-dbc, m-dbc-hook, pump-amm, pump-curve, pancakeswap-v3, manifest, byreal, xmm` | Use a label from the venue table other than `sanctum-lst`. |
+| 400 | -32602 | `dex must be a venue-family label, or an array of them, matching [A-Za-z0-9._-]` | Fix the shape: 1 to 32 labels, each at most 32 characters. |
 | 400 | -32602 | `amount too small: the output rounds to nothing` | `error.data` = `{status, code, why?, min_out_atoms?, min_amount_in?, srcAmountUsd?, usdUnavailable?}`; `code` `dust_amount` (`why` `out_within_rounding`, `min_out_atoms` = the smallest output that fills) or `sell_below_one_atom`: send at least `error.data.min_amount_in`, or clearly more. |
 | 400 | -32602 | `the quote upstream refused the request` | The router refused this request; `error.data.code` says why (`amount_exceeds_max_fill`: past what one transaction fills; quote at most `error.data.max_amount_in`). Change it before resending. |
-| 400 | -32052 | `dex names a venue family the quote upstream does not have` | That family is not loaded right now. Pin another family or leave out `dex`. |
+| 400 | -32052 | `dex names a venue family the quote upstream does not have` | `error.data.known_dex` lists the labels the router serves now: pin one of them or leave out `dex`. |
 | 400 | -32600 | `quote is not batchable` | Send one quote per request. |
 | 401 | -32001 | `unknown api key` / `api key is not enabled for quote` / other key states (see [Key states](https://carbium.sh/skill/account.md)) | Fix the key. Do not retry. |
 | 403 | -32050 | `module not enabled for this account` | The account lacks the quote module. Add it (see the [retry table](https://carbium.sh/skill/account.md)). Do not retry until it is added. |

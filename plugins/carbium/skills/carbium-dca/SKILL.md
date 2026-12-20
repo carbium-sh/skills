@@ -62,7 +62,7 @@ The read requests on this page can be run in place; the builds and the send are 
 ```bash
 export DCA_API=https://dex.carbium.io/api/dca
 export OWNER=YourWalletAddress
-export IN_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v OUT_MINT=AT79ReYU9XtHUTF5vM6Q4oa9K8w7918Fp5SU7G1MDMQY
+export IN_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v OUT_MINT=SPDRqi64yCd5seujmhHs6sdzCkkS5BqgJ4BN3arDDWA
 ```
 
 | Call | What it does |
@@ -185,6 +185,7 @@ A refusal is `{"ok": false, "err": "<code>", "detail": "<text>"}`: treat an answ
 | `bad_request` | 400 | A field is missing or malformed | Fix the request |
 | `same_mint`, `not_a_mint` | 400 | The two mints are the same, or one is not a token mint (classic SPL or Token-2022) | Fix the mints |
 | `sol_end` | 400 | Token-2022's own wrapped SOL mint | Use `So11111111111111111111111111111111111111112` for SOL |
+| `mint_retired` | 400 | The mint was discontinued and has a successor | Use the mint that `detail` names |
 | `token_transfer_fee`, `token_transfer_hook`, `token_non_transferable`, `token_frozen_default`, `token_paused`, `token_unknown_extension` | 400 | A Token-2022 token a DCA cannot use; the code says why | Use another token |
 | `owner_cpi_guard`, `owner_memo_required`, `owner_confidential_only` | 422 | The owner's own Token-2022 account has a setting a DCA cannot work with | Change the setting, or use another wallet |
 | `middle_token_2022` | 422 | The route for this pair at this amount passes through a Token-2022 token, and none goes straight from one token to the other | Try another amount or another pair |

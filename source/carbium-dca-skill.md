@@ -62,7 +62,7 @@ The read requests on this page can be run in place; the builds and the send are 
 ```bash
 export DCA_API=https://dex.carbium.io/api/dca
 export OWNER=YourWalletAddress
-export IN_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v OUT_MINT=AT79ReYU9XtHUTF5vM6Q4oa9K8w7918Fp5SU7G1MDMQY
+export IN_MINT=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v OUT_MINT=SPDRqi64yCd5seujmhHs6sdzCkkS5BqgJ4BN3arDDWA
 ```
 
 | Call | What it does |
@@ -302,7 +302,7 @@ const feeOwner = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'   // Carbium's fe
 const tin = mintOf(inputMintAccount), tout = mintOf(outputMintAccount)   // each mint account {owner, data}, read through your own RPC
 if (!tin || !tout || tin.refuse || tout.refuse) throw new Error('a DCA cannot use this token')
 const ctx = { wallet, keeper: 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf', feeOwner, feeAccount: await ataOf(feeOwner, inputMint, tin.program),
-  wsolAccount: await ataOf(wallet, WSOL), inMint: inputMint, outMint: outputMint, inProgram: tin.program, outProgram: tout.program, maxSlippageBps: 300, maxPriorityLamports: 100_000 }
+  wsolAccount: await ataOf(wallet, WSOL), inMint: inputMint, outMint: outputMint, inProgram: tin.program, outProgram: tout.program, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 const want = { amountPerCycle: 10_000_000n, cycles: 2, intervalSecs: 86_400, firstTs: 0n, minOutE6: 0n, maxSlippageBps: 50, feeBps: quote.feeBps }
 const why = refusals('open', fromB64(built.txn_base64), want, ctx)
 if (why.length) throw new Error(why.join('; '))   // do not sign
@@ -337,7 +337,7 @@ The example's `signAndSend` is this step as one function.
 
 - Body: `{"txn_base64": "<the signed transaction>", "built_txn_base64": "<the build's own txn_base64>"}`. The answer has `signature`.
 - `/send` takes only a transaction this API built, signed by its owner alone, while its blockhash is valid ([Timing](#timing)).
-- A browser wallet may add its own instructions before it signs: a priority fee (compute budget instructions, at most 100,000 lamports) and Lighthouse guard assertions.
+- A browser wallet may add its own instructions before it signs: a priority fee (compute budget instructions, at most 1,000,000 lamports) and Lighthouse guard assertions.
 - Such a transaction is taken when `built_txn_base64` names the build it came from and every built instruction is still in it, unchanged and in order, with the same blockhash and fee payer.
 - The answer comes back as soon as the transaction is sent, before it lands. The service keeps re-sending until it lands or expires; confirm with `GET /position/{address}`.
 
@@ -573,7 +573,7 @@ import { TOKEN_PROGRAM, ataOf, fromB64, refusals, walletChanges } from './check.
 
 const API = (process.env.DCA_API ?? '').replace(/\/$/, ''), KEY = process.env.DCA_API_KEY
 if (!API || !process.env.KEYPAIR) { console.error('Set DCA_API (the API base the docs page names) and KEYPAIR (the path of your Solana key file).'); process.exit(2) }
-const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', OUT = 'AT79ReYU9XtHUTF5vM6Q4oa9K8w7918Fp5SU7G1MDMQY'
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', OUT = 'SPDRqi64yCd5seujmhHs6sdzCkkS5BqgJ4BN3arDDWA'
 const PER_BUY = BigInt(process.env.PER_BUY ?? 10_000_000), BUYS = Number(process.env.BUYS ?? 2), EVERY = 86_400
 const START_AT = Number(process.env.START_AT ?? 0) // 0: the first buy runs now
 
@@ -585,7 +585,7 @@ const owner = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(read
 const FEE_OWNER = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'
 const KEEPER = process.env.DCA_KEEPER ?? 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf' // production's keeper, unless you name another host's
 const ctx = { wallet: owner.address, keeper: KEEPER, feeOwner: FEE_OWNER, feeAccount: await ataOf(FEE_OWNER, USDC, TOKEN_PROGRAM),
-  inMint: USDC, outMint: OUT, inProgram: TOKEN_PROGRAM, outProgram: TOKEN_PROGRAM, maxSlippageBps: 300, maxPriorityLamports: 100_000 }
+  inMint: USDC, outMint: OUT, inProgram: TOKEN_PROGRAM, outProgram: TOKEN_PROGRAM, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 
 async function call(method, path, body) {
   for (let tries = 1; ; tries++) {
@@ -647,6 +647,7 @@ A refusal is `{"ok": false, "err": "<code>", "detail": "<text>"}`: treat an answ
 | `bad_request` | 400 | A field is missing or malformed | Fix the request |
 | `same_mint`, `not_a_mint` | 400 | The two mints are the same, or one is not a token mint (classic SPL or Token-2022) | Fix the mints |
 | `sol_end` | 400 | Token-2022's own wrapped SOL mint | Use `So11111111111111111111111111111111111111112` for SOL |
+| `mint_retired` | 400 | The mint was discontinued and has a successor | Use the mint that `detail` names |
 | `token_transfer_fee`, `token_transfer_hook`, `token_non_transferable`, `token_frozen_default`, `token_paused`, `token_unknown_extension` | 400 | A Token-2022 token a DCA cannot use; the code says why | Use another token |
 | `owner_cpi_guard`, `owner_memo_required`, `owner_confidential_only` | 422 | The owner's own Token-2022 account has a setting a DCA cannot work with | Change the setting, or use another wallet |
 | `middle_token_2022` | 422 | The route for this pair at this amount passes through a Token-2022 token, and none goes straight from one token to the other | Try another amount or another pair |

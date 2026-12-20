@@ -59,7 +59,7 @@ Cells are the admission charge against your rate bucket; credits are the billing
 | getLargestAccounts getSupply | 200 | 0.005 | 0.005 | 100 | 250 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions getTokenAccounts | 1 | 3 | 15 | 75 | 150 |
 
-The getSignaturesForAddress row is for a call the address index answers; a batch, or a page the index misses, runs at the getTransaction row's rate.
+The getSignaturesForAddress row is for a call the address index answers; a batch, or a page the index does not answer, runs at the getTransaction row's rate.
 
 Cache age: up to 150 ms for getSlot, getBlockHeight, getLatestBlockhash, getEpochInfo, isBlockhashValid, getSlotLeader, getMaxRetransmitSlot, getMaxShredInsertSlot, getHighestSnapshotSlot, getTransactionCount, getFeeForMessage, getRecentPrioritizationFees, getVoteAccounts, getBlockProduction and getAgGenesisCert; up to 1 s for getVersion, getIdentity, getGenesisHash, getEpochSchedule, getInflationGovernor, getInflationRate, getMinimumBalanceForRentExemption, getStakeMinimumDelegation, getBlockCommitment, minimumLedgerSlot, getFirstAvailableBlock and getClusterNodes. The DAS and quote methods have their own files: [DAS](https://carbium.sh/skill/das.md) and [Quote and router](https://carbium.sh/skill/quote.md).
 
@@ -183,7 +183,7 @@ Token scans are billed by rows (see the Credits table under Method catalogue). T
 
 ### History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress
 
-- Retention: `getSignaturesForAddress` pages come from our own address index, which keeps up to 30 days. A page the index cannot answer can get 429 `SLOT_CAP_EXCEEDED` with `Retry-After: 1` (see Error playbook).
+- Retention: `getSignaturesForAddress` pages come from our own address index, which keeps up to 30 days. A page the index does not hold can get 429 `SLOT_CAP_EXCEEDED` with `Retry-After: 1`. While the index is briefly unavailable a page gets 503 `HISTORY_INDEX_UNAVAILABLE`, never a short list (see Error playbook). In a batch that error sits in the page's own element, at no charge for the page, and the other answers stand.
 - `getTransaction` and `getBlock` end at the validator's ledger floor. Read it live with `getFirstAvailableBlock` or `minimumLedgerSlot` (1 credit each); it moves continuously. There is no archive behind it, so a signature listed from the index can be older than any transaction you can fetch.
 - Below the floor, `getBlock` answers 200 `-32001` `Block <slot> cleaned up, does not exist on node. First available block: <slot>`. Do not retry.
 - Always send `"maxSupportedTransactionVersion": 1` on `getTransaction` and `getBlock` (and `blockSubscribe`). Mainnet carries version-1 transactions. With the key absent or 0, the answer is 200 `-32015` `Transaction version (1) is not supported by the requesting client. Please try the request again with the following configuration parameter: "maxSupportedTransactionVersion": 1`.
@@ -215,7 +215,7 @@ Token scans are billed by rows (see the Credits table under Method catalogue). T
 ### Batching
 
 - At most 100 elements; the whole batch's cells are charged in one check.
-- Any element that is refused refuses the whole batch: every element comes back with the same error and its own `id`. Upstream method errors stay per element.
+- Any element that is refused refuses the whole batch: every element comes back with the same error and its own `id`. Upstream method errors and a history page's `HISTORY_INDEX_UNAVAILABLE` stay per element.
 - At most 2 elements per batch may hold a validator permit: `getAccountInfo`, `getMultipleAccounts`, `getTokenAccountBalance`, `getTokenSupply`, `getTransaction`, `getSignaturesForAddress`, `getTransactionsForAddress`, `getBlocks`, `getBlocksWithLimit`, `getLeaderSchedule`, `getSlotLeaders`, `getInflationReward` and a history `getSignatureStatuses`. A batch with a third is refused whole with 400 `-32600` `a batch holds at most 2 calls that need a validator permit; split it` (`BATCH_PERMIT_CAP`, `retryable: false`): split the batch. The same answer, with its own message, meets a batch with more than 1 call that needs a compute permit (`simulateTransaction`, `sendTransaction` with preflight) or more than 2 `getBlock` calls.
 - Never batch: `getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`, `getTokenLargestAccounts`, `getSupply`, `getLargestAccounts`, `getTransactionsForAddress`, `getPriorityFeeEstimate`, `qn_estimatePriorityFees`, `quote`, `swap`, `prices`, `health`.
 
@@ -262,7 +262,8 @@ API refusals. Every one carries `error.data.reason` and `retryable`:
 | 429 | -32005 | `rate limit exceeded` | RATE_LIMITED | Wait `retry-after-ms` plus jitter. |
 | 429 | -32005 | `heavy-class rate limit exceeded` | HEAVY_CLASS_LIMITED | Wait `retry-after-ms`. Shared with other customers for simulate. |
 | 429 | -32005 | `blocking-slot capacity exceeded: <external\|compute\|scan\|get_block> pool`, `scan-index lane capacity exceeded: chot_lane`, `DAS lane capacity exceeded: das_lane` | SLOT_CAP_EXCEEDED | Lower your concurrency and retry after 100 ms. |
-| 429 | -32005 | `one getSignaturesForAddress at a time reaches this host's validator and the turn stayed taken; retry` | SLOT_CAP_EXCEEDED | A history page the address index cannot answer waits for this host's one validator turn. Wait `Retry-After` (1 s; this answer has no `retry-after-ms`) and retry. |
+| 429 | -32005 | `one getSignaturesForAddress at a time reaches this host's validator and the turn stayed taken; retry` | SLOT_CAP_EXCEEDED | A history page the address index does not hold waits for this host's one validator turn. Wait `Retry-After` (1 s; this answer has no `retry-after-ms`) and retry. |
+| 503 | -32011 | `address history index temporarily unavailable, retry` | HISTORY_INDEX_UNAVAILABLE | Not charged. Wait `Retry-After` (1 s), then back off, at most 4 attempts; if it repeats, ask for a smaller `limit`. In a batch (HTTP 200), retry that element. |
 | 429 | -32005 | `overloaded` | LOAD_SHED | Wait `retry-after-ms`, then back off. |
 | 429 | -32005 | `free tier limit for your network reached: ...` | FREE_SUBNET_LIMITED | Wait `retry-after-ms`, or upgrade (see Limits). |
 | 429 | -32005 | `free tier at capacity on this node: ...` | FREE_TIER_BUSY | Wait `retry-after-ms`, or upgrade (see Limits). |
