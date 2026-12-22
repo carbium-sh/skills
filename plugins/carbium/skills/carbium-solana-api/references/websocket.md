@@ -9,12 +9,12 @@ Contents, with the line each part starts on in this file:
 - Billing (credits): line 86
 - Subscription methods served: line 103
 - Coverage: what each subscription actually sees: line 149
-- blockSubscribe: line 211
-- signatureSubscribe semantics: line 222
-- Errors inside an open socket (JSON-RPC replies to your request): line 230
-- Server close codes: line 268
-- Quick start: line 289
-- Robust client (Node, `npm i ws`): line 334
+- blockSubscribe: line 165
+- signatureSubscribe semantics: line 176
+- Errors inside an open socket (JSON-RPC replies to your request): line 184
+- Server close codes: line 222
+- Quick start: line 243
+- Robust client (Node, `npm i ws`): line 288
 
 Endpoint: `wss://services.carbium.sh` on port 443, the same domain and key as RPC. The wire protocol is Solana's (agave) pubsub: send `xSubscribe`, get back a numeric subscription id, then receive `xNotification` frames until you send `xUnsubscribe` or the socket closes.
 
@@ -73,7 +73,7 @@ A GET without `Upgrade: websocket` goes to the RPC plane and gets a bodiless `40
 | Socket property | Value |
 |---|---|
 | Max inbound frame (your request) | 65,536 bytes. A larger frame drops the connection, and you see close `1006`. |
-| Outbound queue per socket | 4,096 notifications. While a `blockSubscribe` or `priceSubscribe` is live on the socket: 8,192 frames and 8 MiB. Overflow closes `1013 slow_consumer`. |
+| Outbound queue per socket | 4,096 notifications or 64 MiB unread, whichever comes first (8 MiB while the server is short of memory). While a `blockSubscribe` or `priceSubscribe` is live on the socket: 8,192 frames and 8 MiB. Overflow closes `1013 slow_consumer`. |
 | Unread control replies per socket | 64. Overflow closes `1013 slow_consumer`. |
 | Server write stall | 10 s per write. Past that the TCP connection is dropped, and you see `1006`. |
 | Upstream bind timeout per subscribe | 5 s. Past that: `-32005 "upstream subscription acceptance timed out"`, not charged. |
@@ -150,63 +150,17 @@ Notification `params.result` shapes (the key order in `params` is `subscription`
 
 The socket is fed from the API's own stream, not a full validator pubsub. **Transactions are complete**: `logsSubscribe`, `signatureSubscribe` and `blockSubscribe` see every transaction, failed ones included. Mainnet blocks carry no vote transactions, so no subscription sees votes. **Accounts are covered by owner:**
 
-- `programSubscribe` is accepted only for these owners. Any other program answers `-32010 "filter not in v1 coverage; request provisioning"` (`data.reason` `PROGRAM_NOT_PROVISIONED`), and is not charged.
-
-```
-11111111111111111111111111111111               System (narrowed: only accounts closing to 0 lamports, or holding more than 1,000,000 SOL)
-24Uqj9JCLxUeoC3hGfh5W3s9FM9uCHDS2SG3LYwBpyTi
-2wT8Yq49kHgDzXuPxZSaeLaH1qbmGXtEyPy64bL7aD3c
-675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8   Raydium AMM v4
-6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P    Pump.fun
-CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK   Raydium CLMM
-CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C   Raydium CPMM
-CarbeVCzypPEbtPJsdCboEkqxYxqT75nmhNUNBtyNPiz
-CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d   Metaplex Core
-Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB
-LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo    Meteora DLMM (narrowed: 904-byte accounts only)
-LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj    Raydium LaunchLab
-PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY    Phoenix
-TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA    SPL Token
-TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb    Token-2022
-box8cR7MyfymPsNS9QW4iEzzDZUNLer3LUDo87uGdVM
-cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG    Meteora DAMM v2
-dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN    Meteora DBC
-dca1HQzdAnibwxoE7vMYdEmYhqggVUjADsB9YAXdDoi
-iso5rbdHjynDynkosGgHxDGAD7Eks9BeHRrFLPYYjJo
-isogrRJ6sEiktnfUY7QdZhDr5Sut3C8ER9HejjUqSZK
-metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s    Metaplex Token Metadata
-pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA    PumpSwap AMM
-voTpe3tHQ7AjQHMapgSue2HJFAh2cGsdokqN3XqmVSj
-whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc    Orca Whirlpool
-ww3st35u7nDFdAypP8nXjyCQy9cUMp9i1cuAJq2JKgL
-```
-
-- `accountSubscribe` accepts any address but notifies only for the accounts the stream carries:
-  - accounts owned by the programs above, or by the programs below (which `programSubscribe` refuses);
+- `programSubscribe` is accepted for the programs in [stream-programs.txt](https://carbium.sh/stream-programs.txt), one program a line, its id and then its name where we know it: System, Stake, SPL Token and Token-2022, the DEXes, and nearly every program in use on mainnet. Any other program answers `-32010 "filter not in v1 coverage; request provisioning"` (`data.reason` `PROGRAM_NOT_PROVISIONED`), and is not charged. Ask support to add one.
+- Not in the list: the Vote program `Vote111111111111111111111111111111111111111`, the program loaders (`BPFLoaderUpgradeab1e11111111111111111111111` and the older ones), and a few programs that write megabytes a second: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`, `phDEVv4w6BcfkLrLNeXr8HhhgQxnxziVGXpGPcaadMf`, `GPPnw16FoEXZyfWb1oUtU7YWidSByfmdw1RZ48BQw5S3`, `HFn8GnPADiny6XqUoWE8uRPPxb29ikn4yTuPa9MF2fWJ`, `GpraCzoKRwVb3WfucGxCStTftB42qkoSJtpRLxshFoGF`.
+- One program is carried in part: Meteora DLMM `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`, only its 904-byte accounts (the pairs, LbPair).
+- `accountSubscribe` accepts any address and notifies for the accounts the stream carries:
+  - every account owned by a program in the list: wallets (the System Program owns them), stake accounts, token accounts, pools;
   - the sysvars Clock, EpochSchedule, Rent, SlotHashes, SlotHistory and StakeHistory;
-  - System accounts closing to 0 lamports, and System, Stake and Vote accounts holding more than 1,000,000 SOL.
+  - Vote accounts holding more than 1,000,000 SOL.
 
-  Otherwise (a plain SOL wallet, an account of an uncovered program) the subscribe is acked, **no notification arrives**, and its 1 credit is refunded at close.
-
-```
-ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL
-AddressLookupTab1e1111111111111111111111111
-MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms
-SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy
-SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY
-SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn
-ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA
-REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2
-5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx
-5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h
-9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp
-9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP
-DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1
-HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq
-goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE
-pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ
-```
-- To watch a wallet's SOL balance, subscribe `logsSubscribe` with `{"mentions":["<wallet>"]}` (1 credit; it fires for every transaction that touches the wallet), then read `getBalance` over RPC. Token accounts (SPL Token, Token-2022) are covered by `accountSubscribe` directly.
+  For any other account (a smaller vote account, a Meteora DLMM position or bin array, an account of a program that is not in the list) the subscribe is acked, **no notification arrives**, and its 1 credit is refunded at close.
+- To watch a wallet's SOL balance, `accountSubscribe` the wallet and read `value.lamports`. Its token accounts are separate accounts: subscribe each one. To see its transactions, use `logsSubscribe` with `{"mentions":["<wallet>"]}`.
+- Some programs send large accounts: a Deriverse order book is about 800 KB, 1.1 MB as base64, several times a second. Send a `dataSlice` with only the bytes you need, or read fast enough to keep under the outbound queue's byte bound (Limits).
 
 ### blockSubscribe
 
@@ -271,7 +225,7 @@ Every close the server starts carries a code and a reason string. Close codes ar
 
 | Code | Reason | Cause | What the client must do |
 |---|---|---|---|
-| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications (8,192 frames or 8 MiB while a `blockSubscribe` or `priceSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then read faster, split over more sockets, narrow filters, or use `base64` / `signatures`. |
+| 1013 | `slow_consumer` | Your outbound queue overflowed: more than 4,096 queued notifications or 64 MiB unread (8,192 frames or 8 MiB while a `blockSubscribe` or `priceSubscribe` is live), or more than 64 unread replies | Reconnect with backoff, resubscribe, re-read state. Then read faster, split over more sockets, narrow filters, or use `base64` / `signatures`. |
 | 1013 | `delivery_overload_retry` | Server ordered-delivery capacity was exhausted. The socket is closed rather than delivering out of order. | Reconnect with jittered backoff (≥ 1 s), resubscribe, re-read state. |
 | 1013 | `credits_pending` | The byte meter could not debit while the account's credits are still loading. The bytes already sent are billed. | Reconnect after about 1 s and resubscribe; if a subscribe answers `CREDITS_PENDING`, wait `retryAfterMs` and resend. |
 | 1001 | `no_pong` | No pong for more than 300 s | Reconnect, resubscribe. Make sure pings are answered and the event loop is not blocked. |

@@ -69,7 +69,7 @@ Every other shape is light, resumed (`fromSlot`) or not: it opens on every payin
 |---|---|---|---|
 | `slots` | `filterByCommitment`, `interslotUpdates` | 1 | no |
 | `accounts` with `account: [pubkeys]` | `account`, `filters` (`memcmp` {offset, bytes / base58 / base64}, `datasize`, `tokenAccountState`, `lamports` {eq / ne / lt / gt}), `nonemptyTxnSignature`, top-level `accountsDataSlice` | 1 | no |
-| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the covered list below. | 10 | yes |
+| `accounts` with `owner: [programs]` (no `account`) | `owner` plus the same `filters`. Every owner must be in the list of programs below. | 10 | yes |
 | `accounts` with both `account` and `owner` | ANDed, so it narrows the account list. The owner coverage check is skipped. | 10 | no |
 | `transactions`, narrowed | `accountInclude` (any of), `accountRequired` (all of), `accountExclude`, `vote`, `failed`, or a single `signature` | 1 | no |
 | `transactions` firehose | `vote` and/or `failed` set with no include, required or signature: `{vote:false, failed:false}` = all successful transactions; `{failed:true}` = failed; `{vote:true}` delivers nothing: no vote transactions are carried | 10 | yes |
@@ -84,39 +84,17 @@ A bare transaction filter with nothing set (`{}`, or every field empty) is refus
 
 A filter returns only what the feed carries.
 
-- **Transactions are complete.** The feed carries every transaction, successful and failed. Any narrowed `transactions` or `transactionsStatus` filter sees all matching transactions on any account, including wallets and programs not listed below.
-- **Owner-scoped account streams** (`owner` without `account`) are sold only for these owners. Any other owner is refused `PERMISSION_DENIED` `filter not in v1 coverage; request provisioning` before any charge.
-
-| Owner (program id), carried whole | Program |
-|---|---|
-| `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` | SPL Token |
-| `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` | Token-2022 |
-| `675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8` | Raydium AMM v4 |
-| `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Raydium CPMM |
-| `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Raydium CLMM |
-| `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` | Orca Whirlpool |
-| `Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB` | Meteora AMM (DAMM v1) |
-| `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` | Meteora DAMM v2 |
-| `24Uqj9JCLxUeoC3hGfh5W3s9FM9uCHDS2SG3LYwBpyTi` | Meteora dynamic vault |
-| `voTpe3tHQ7AjQHMapgSue2HJFAh2cGsdokqN3XqmVSj` | Other program |
-| `dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN` | Meteora DBC |
-| `6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P` | Pump.fun bonding curve |
-| `pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA` | Pump.fun AMM |
-| `LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj` | Raydium LaunchLab |
-| `2wT8Yq49kHgDzXuPxZSaeLaH1qbmGXtEyPy64bL7aD3c` | Lifinity v2 |
-| `PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY` | Phoenix |
-| `metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s` | Metaplex Token Metadata |
-| `CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d` | Metaplex Core |
-| `CarbeVCzypPEbtPJsdCboEkqxYxqT75nmhNUNBtyNPiz`, `box8cR7MyfymPsNS9QW4iEzzDZUNLer3LUDo87uGdVM`, `iso5rbdHjynDynkosGgHxDGAD7Eks9BeHRrFLPYYjJo`, `isogrRJ6sEiktnfUY7QdZhDr5Sut3C8ER9HejjUqSZK`, `ww3st35u7nDFdAypP8nXjyCQy9cUMp9i1cuAJq2JKgL`, `dca1HQzdAnibwxoE7vMYdEmYhqggVUjADsB9YAXdDoi` | Carbium programs |
-
-Two owners are carried in part: Meteora DLMM `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`, only 904-byte accounts (LbPair); System `11111111111111111111111111111111`, only accounts closing to 0 lamports or holding more than 1,000,000 SOL.
-
-- **Account-list streams** (`account: [...]`) are admitted for any pubkey, but only deliver writes to accounts the feed carries:
-  - accounts of the owners above (for DLMM and System, only the part named)
-  - Stake and Vote accounts holding more than 1,000,000 SOL
+- **Transactions are complete.** The feed carries every transaction, successful and failed. Any narrowed `transactions` or `transactionsStatus` filter sees all matching transactions on any account, including wallets and programs that are not in the list below.
+- **Owner-scoped account streams** (`owner` without `account`) are accepted for the programs in [stream-programs.txt](https://carbium.sh/stream-programs.txt), one program a line, its id and then its name where we know it: System, Stake, SPL Token and Token-2022, the DEXes, and nearly every program in use on mainnet. A filter that names any other owner is refused `PERMISSION_DENIED` `filter not in v1 coverage; request provisioning` before any charge. Ask support to add one.
+- Not in the list: the Vote program `Vote111111111111111111111111111111111111111`, the program loaders (`BPFLoaderUpgradeab1e11111111111111111111111` and the older ones), and a few programs that write megabytes a second: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`, `phDEVv4w6BcfkLrLNeXr8HhhgQxnxziVGXpGPcaadMf`, `GPPnw16FoEXZyfWb1oUtU7YWidSByfmdw1RZ48BQw5S3`, `HFn8GnPADiny6XqUoWE8uRPPxb29ikn4yTuPa9MF2fWJ`, `GpraCzoKRwVb3WfucGxCStTftB42qkoSJtpRLxshFoGF`.
+- One program is carried in part: Meteora DLMM `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`, only its 904-byte accounts (the pairs, LbPair).
+- **Account-list streams** (`account: [...]`) are admitted for any pubkey, and deliver writes to the accounts the feed carries:
+  - every account owned by a program in the list: wallets (the System Program owns them, so an update carries the SOL balance as `lamports`), stake accounts, token accounts, pools
+  - Vote accounts holding more than 1,000,000 SOL
   - the six sysvars: `SysvarC1ock…`, `SysvarEpochSchedu1e…`, `SysvarRent…`, `SysvarS1otHashes…`, `SysvarS1otHistory…`, `SysvarStakeHistory…`
-  - accounts of these indexed programs: `ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`, `AddressLookupTab1e1111111111111111111111111`, `MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms`, `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`, `SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY`, `SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn`, `ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA`, `REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2`, `5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx`, `5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h`, `9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp`, `9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP`, `DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1`, `HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq`, `goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE`, `pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`
-- **System-owned wallets (SOL balances), Stake and Vote accounts do not stream as account updates**, except System accounts closing to 0 lamports and accounts holding more than 1,000,000 SOL. They are admitted, then stay silent. To follow a wallet, subscribe `transactions` with `accountInclude: [wallet]` and read `meta.preBalances`/`postBalances`, or poll `getBalance` over RPC.
+
+  Any other account (a smaller vote account, a Meteora DLMM position or bin array, an account of a program that is not in the list) is admitted, then stays silent.
+- An owner filter on the System Program is every wallet that a transaction touches, about 2,000 updates a second. To follow some wallets, name them in `account`.
 - **No startup snapshot.** An account stream sends only writes made after it opens. Load the current state with RPC `getMultipleAccounts` (up to 100 keys per call on DEV and BUSINESS, 300 on PRO; see Point reads in the [RPC section](https://carbium.sh/skill/rpc.md)) first. Then apply stream updates, keeping the highest `(slot, writeVersion)` per pubkey.
 - **Blocks are program-scoped.** A `blocks` frame carries only the transactions that touch these programs: `675kPX9M…`, `CAMMCzo5…`, `CPMMoo8L…`, `whirLbMi…`, `LBUZKhRx…`, `Eo7WjKq6…`, `cpamdpZC…`, `pAMMBay6…`, `PhoeNiXZ…`. `executedTransactionCount` still states the full block count. For full blocks, use RPC `getBlock` with `maxSupportedTransactionVersion: 1`.
 

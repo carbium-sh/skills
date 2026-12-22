@@ -60,13 +60,13 @@ Cells are the admission charge against your rate bucket; credits are the billing
 | getAccountInfo getMultipleAccounts getTokenAccountBalance getTokenSupply | 10 | 0.5 | 15 | 50 | 400 |
 | getBlocks getBlocksWithLimit | 50 | 0.5 | 3 | 5 | 20 |
 | getTransaction getTransactionsForAddress | 50 | 0.24 | 1.2 | 5 | 25 |
-| getSignaturesForAddress | 50 | 0.24 | 1.2 | 100 | 500 |
+| getSignaturesForAddress | 50 | 0.24 | 25 | 100 | 500 |
 | getBlock | 250 | 0.048 | 0.24 | 1 | 5 |
 | sendTransaction `skipPreflight: true` | 20 | 0.25 | 1.5 | 5 | 25 |
 | sendTransaction with preflight | 70 | 0.071 | 0.428 | 1.4 | 7.1 |
 | simulateTransaction | 50 | 0.5 | 1.2 | 1.5 | 5 |
-| getProgramAccounts (provisioned program) | 500 | 0.004 | 0.03 | 50 | 100 |
-| getTokenAccountsByOwner getTokenAccountsByDelegate getTokenLargestAccounts | 200 | 0.01 | 0.075 | 125 | 250 |
+| getProgramAccounts (provisioned program) | 500 | 0.004 | 10 | 50 | 100 |
+| getTokenAccountsByOwner getTokenAccountsByDelegate getTokenLargestAccounts | 200 | 0.01 | 25 | 125 | 250 |
 | getLargestAccounts getSupply | 200 | 0.005 | 0.005 | 100 | 250 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions getTokenAccounts | 1 | 3 | 15 | 75 | 150 |
 

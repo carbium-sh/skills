@@ -27,7 +27,7 @@ Rules an agent must follow:
 - Params are snake_case, except `txVersion`, `swapTag` and `maxAccounts`. You can send them positionally (`"params":[{...}]`) or by name (`"params":{...}`). Results are camelCase.
 - Every amount is a decimal string in base units (atoms or lamports). Parse amounts with `BigInt`, never `Number`.
 - Do not treat HTTP 200 as success: answers about the pair itself (no route, no live pool, an input past what the pool pays, some `swap` refusals) come as HTTP 200 with an `error`: read `error.code` with the HTTP status. `swap`'s `-32093` at HTTP 503: retry with backoff. At HTTP 200 it is a final answer about this quote or wallet, so act on `error.data.code`: the `token_*` codes, `lamports_short`, `payer_absent` and `payer_not_system` are final (the wallet cannot pay), and with `fee_payer` so are the `gasless_payer_*` codes, `gasless_unsupported` and `gasless_not_to_sol`; `gasless_out_short` needs a larger amount or less slippage; any other code means quote again.
-- An unknown parameter name is refused and never ignored silently. The one exception is `fft`, in any letter case, which is accepted and dropped by both `quote` and `swap`.
+- A name not listed here goes to the router as you sent it, with `quote` and with `swap`. The router does nothing with a name it does not know, or refuses it (`-32602` with its reason in `error.data.code`), so a misspelled option can have no effect: check the answer. Refused with `-32602` before the router: another spelling of a name listed here (`inputMint`, `amount`, `slippageBps`; for `platformFeeBps` with `feeAccount`, use `integrator_fee_bps` with `integrator_fee_account`), a name an API key travels under, a name sent twice, more than 8 such names, a name over 32 or a value over 512 characters, and a value that is an object, an array or a string with anything but letters, digits, `.`, `_`, `-` and commas. `fft`, in any letter case, is dropped.
 
 A first quote (0.01 SOL to USDC); the full quote, swap, sign and send flow is the Recipe below:
 
@@ -153,7 +153,7 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 
 | HTTP | code | message (exact) | What to do |
 |---|---|---|---|
-| 400 | -32602 | a params message: a missing, malformed, out-of-range or unknown param, an alias sent beside its name, or `swapTag 1 carries no integrator fee` | Fix the request: the message names the param and its rule (see the params table). |
+| 400 | -32602 | a params message: a missing, malformed, misspelled or out-of-range param, an alias sent beside its name, or `swapTag 1 carries no integrator fee` | Fix the request: the message names the param and its rule (see the params table). |
 | 400 | -32602 | `dex must be a venue-family label, or an array of them, matching [A-Za-z0-9._-]` | Fix the shape: 1 to 32 labels, each at most 32 characters. |
 | 400 | -32602 | `amount too small: the output rounds to nothing` | `error.data` = `{status, code, why?, min_out_atoms?, min_amount_in?, srcAmountUsd?, usdUnavailable?}`; `code` `dust_amount` (`why` `out_within_rounding`, `min_out_atoms` = the smallest output that fills) or `sell_below_one_atom`: send at least `error.data.min_amount_in`, or clearly more. |
 | 400 | -32602 | `the quote upstream refused the request` | The router refused this request; `error.data.code` says why (`amount_exceeds_max_fill`: past what one transaction fills; quote at most `error.data.max_amount_in`). Change it before resending. |
@@ -256,7 +256,7 @@ Without `fee_payer`, the wallet needs: the input amount (if the input is SOL), t
 
 | code | HTTP | message (exact) | What to do |
 |---|---|---|---|
-| -32602 | 400 | `params must carry quote_id and user_pubkey` / `params accepts only quote_id, user_pubkey, compute_unit_price_micro_lamports, fee_payer` / `user_pubkey must be a base58 32-byte pubkey` / `fee_payer must be a base58 32-byte pubkey` / `quote_id must be the 32-character quoteId of a served quote` / `compute_unit_price_micro_lamports must be a whole number from 0 to 300000` | Fix the request. |
+| -32602 | 400 | `params must carry quote_id and user_pubkey` / `params reads quote_id, user_pubkey, compute_unit_price_micro_lamports, fee_payer, each under its own name; the fee and the slippage are the quote's, and another spelling of one, an api key, a name sent twice or a value that is not plain is refused` / `user_pubkey must be a base58 32-byte pubkey` / `fee_payer must be a base58 32-byte pubkey` / `quote_id must be the 32-character quoteId of a served quote` / `compute_unit_price_micro_lamports must be a whole number from 0 to 300000` | Fix the request. |
 | -32095 | 400 | `swap quote_id is unknown or expired; request a new quote` | Quote again. |
 | -32074 | 400 | `swap quote route carries a leg family the builder refuses` | Quote again, pinning other families with `dex`. |
 | -32081 | 200 | `swap route pool state is not loaded upstream` | Quote again. |
