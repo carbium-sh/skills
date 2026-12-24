@@ -42,11 +42,11 @@ The answer: `txn_base64`, with `summary.paused` and `summary.maxPriceHeld` as th
 import { fromB64, positionOf, refusals } from './check.mjs'
 const p = positionOf(positionAccount.data)   // the DCA's own account, read through your own RPC
 const keep = { position, minOutE6: p.minOutE6, maxSlippageBps: p.maxSlippageBps }
-const why = refusals('update', fromB64(built.txn_base64), { ...keep, paused: true }, ctx)   // paused: false for a resume
+const why = refusals('update', fromB64(built.txn_base64), { ...keep, paused: true }, ctx)   // paused: false for a resume, with ctx.keeper from keeperOf and this answer's signer
 ```
 
 - A pause, a resume and new limits are all kind `update`: one keeper setting on the position you named. The check also passes the creation of the owner's own token accounts for the two tokens, which the service does not add, and a compute budget under your cap (`ctx.maxPriorityLamports`).
-- `want` is `{ position, paused, minOutE6, maxSlippageBps }`, the values as they must be after the write, `minOutE6` as a BigInt and `maxSlippageBps` as a number. `paused: true` names the owner's wallet as the only key that may run the DCA, `false` names Carbium's keeper.
+- `want` is `{ position, paused, minOutE6, maxSlippageBps }`, the values as they must be after the write, `minOutE6` as a BigInt and `maxSlippageBps` as a number. `paused: true` names the owner's wallet as the only key that may run the DCA, `false` names the DCA's own signer, or Carbium's keeper for a DCA without one.
 - For a pause or a resume the two limits are the ones the DCA has. Read them with `positionOf` ([Read a DCA from the chain](#read-a-dca-from-the-chain)), or keep the ones you set last, at opening or at your last update.
 - The API's read shows the same two values, but taken from the API a wrong answer there would pass the check.
 
@@ -89,11 +89,12 @@ Keep the mints and amounts of a DCA you follow: once closed, it answers its buys
 
 The answer: `txn_base64` and `cost.middleShortfall`, lamports the close takes from the wallet for route accounts ([Fees and deposits](#fees-and-deposits)).
 
-`refusals('close', fromB64(built.txn_base64), { position }, ctx)` returns no reason.
+`refusals('close', fromB64(built.txn_base64), { position, payer }, ctx)` returns no reason, with `payer` from `positionOf` ([Read a DCA from the chain](#read-a-dca-from-the-chain)). A close needs no `signer`.
 
 - It is one close on the position you named. It may create the owner's own token accounts for both tokens, except that SOL bought needs none, and set a compute budget under your cap (`ctx.maxPriorityLamports`).
 - With a Token-2022 token it may first move that token's withheld fees from the DCA's own two accounts to the mint, and it may name route accounts of the DCA to close with it.
-- With `want` as `{ position, owed, middles, agreed }` it is also held to what the DCA owes the keeper. With `position` alone that part is not checked.
+- Only the owner or `payer` can be paid for route accounts. With `payer` left out it is `ctx.keeper`, which is right only for a DCA without a signer of its own.
+- With `want` as `{ position, payer, owed, middles, agreed }` it is also held to what the DCA owes for them. Without `owed` that part is not checked.
 - `owed` is `positionOf(data).owed`, and `agreed` the lamports the owner accepted to pay from the wallet, 0 if you did not ask.
 - `middles` is the lamports, as a BigInt, of the accounts `closeMiddles(bytes)` names that are empty classic token accounts (165 bytes, amount 0, owned by the classic token program), each read through your RPC. Count no other account: the program skips any other.
 - A close that would take more than `agreed` from the wallet is refused. The check counts `owed` less `middles` against `agreed` and leaves the DCA's own lamports out, so ask the owner for that difference, never for `cost.middleShortfall`.

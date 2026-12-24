@@ -2,21 +2,22 @@
 
 Contents, with the line each part starts on in this file:
 
-  - Open: fields: line 26
-  - What a build answers: line 42
-  - Open: the check: line 55
-  - Run many DCAs: line 66
-  - Max price steps: line 82
-  - Tokens: line 92
-  - Fees and deposits: line 100
+  - Open: fields: line 27
+  - What a build answers: line 44
+  - Open: the check: line 58
+  - Run many DCAs: line 70
+  - Max price steps: line 86
+  - Tokens: line 96
+  - Fees and deposits: line 104
+  - A signer for each DCA: line 125
 
-Links from this file to other files: #schedule-limits and #addresses are in SKILL.md; #check-sign-and-send is in references/check-sign-and-send.md.
+Links from this file to other files: #schedule-limits and #addresses are in SKILL.md; #check-sign-and-send is in references/check-sign-and-send.md; #close-the-check is in references/change-or-close-a-dca.md.
 
 An unsigned transaction that opens a schedule, here 2 buys of 10 USDC, one a day.
 
 ```bash
 curl -s -X POST "$DCA_API/open" -H 'content-type: application/json' \
-  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400}'
+  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"certified":true}'
 ```
 
 An opening is not safe to repeat: a build after the first one landed opens a second DCA and pays a second opening fee. With your own `index` that build answers `position_exists`.
@@ -37,6 +38,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 | `maxPrice` | no, or `minOutE6` | Your max price, in input tokens per whole output token: no buy runs above it ([Max price steps](#max-price-steps)) |
 | `maxSlippageBps` | no | Default 50, at most 300 |
 | `startAt` | no | Unix seconds of the first buy, up to 30 days ahead. 0 or absent: now |
+| `certified` | no | `true`: the DCA gets a signer of its own, named in the answer's `signer`. Send it once your check is a `check.mjs` that has `keeperOf` ([A signer for each DCA](#a-signer-for-each-dca)) |
 | `index` | no | Which of the owner's DCAs for this output token, 0 to 255. Absent: the first of 0 to 15 that is free when the build runs |
 
 #### What a build answers
@@ -47,7 +49,8 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 | `blockhash`, `last_valid_block_height` | Its blockhash and the last block height at which it can land |
 | `position` | The DCA's address |
 | `index`, `escrowAccount`, `authority` | `/open`: the index used, the escrow's address and the DCA's own authority |
-| `cost` | Lamports. `feeLamports` on every build. `/open` adds `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
+| `signer` | `/open` with `certified`, and an `/update` that leaves such a DCA running: `address`, the DCA's own signer, and `certificate`, the keeper's signature for it in base64 |
+| `cost` | Lamports. `feeLamports` on every build. `/open` adds `signerDeposit` (with `certified`), `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
 | `cost.wrapLamports` | Paying with SOL: the schedule plus the fee, plus the rent of a wrapped SOL account when the wallet has none. Else `"0"` |
 | `summary` | Its addresses, mints, token programs and amounts are facts to compare with your request. `instructions` is a list of labels whose wording can change. A close adds `middleDebt` |
 | `plan` | `/open`: what the transaction does, in fields |
@@ -60,7 +63,8 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 - Paid with SOL, it also wraps it: one transfer of exactly the schedule plus the fee from the wallet into its own wrapped SOL account, placed before the open, and a sync of that account.
 - It may close that account back to the wallet after the DCA's instructions. The service leaves it open when the wallet already had one.
 - It has exactly one `open` and one keeper setting, for your owner, tokens, amount, number of buys, interval, start and max price. With `want.minOutE6` at `0n`, only an open with no max price passes.
-- The keeper it names is Carbium's keeper and no other key.
+- The key it hands the DCA to is the signer Carbium's keeper vouches for, for this owner and this DCA, or the keeper itself when the answer has no `signer`. Any other key is refused.
+- With a signer of its own it has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy. Without one it has none.
 - The fee rate it names is the `feeBps` you were quoted, inside 5 to 50 bps as the program also requires. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
 
 #### Run many DCAs
@@ -69,7 +73,7 @@ Many schedules from one wallet, each opening safe to retry because you choose it
 
 ```bash
 curl -s -X POST "$DCA_API/open" -H 'content-type: application/json' \
-  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"index":7}'
+  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"index":7,"certified":true}'
 ```
 
 The answer: the `index` you passed and `position`, the address that comes from the owner, the token bought and `index`. The token paid with is not part of it.
@@ -105,15 +109,34 @@ The owner pays each of these except the router fee, which comes out of the buy.
 |---|---|---|
 | Opening fee | 5 bps (0.05%) of the whole schedule, in the input token, on top of the schedule | No, even when you close early |
 | Router fee | 5 bps of each buy | No |
-| Network fee | 5,000 lamports for each transaction the owner signs. Carbium pays it for every buy | No |
-| Deposits | About 0.01 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |
-| Carbium's fee account | `cost.feeAccountRent`: about 0.0015 SOL for a classic token, more for a Token-2022 token with extensions, 0 when the account exists | No |
-| Route accounts | `cost.middleAccountsRent`: about 0.0015 SOL each for up to two at opening, 0 for a direct route | At close, for the empty ones |
-| Wrapped SOL account | About 0.0015 SOL, when you pay with SOL and the wallet has none | In the same transaction |
+| Network fee | 5,000 lamports for each transaction the owner signs | No |
+| Signer deposit | `cost.signerDeposit`: about 0.003 SOL, 0.008 SOL for 1,000 buys. It pays the network fee of each buy, 0.000005 SOL | What is left, when the DCA ends |
+| Deposits | About 0.008 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |
+| Carbium's fee account | `cost.feeAccountRent`: about 0.0008 SOL for a classic token, more for a Token-2022 token with extensions, 0 when the account exists | No |
+| Route accounts | `cost.middleAccountsRent`: about 0.0008 SOL each for up to two at opening, 0 for a direct route | At close, for the empty ones |
+| Wrapped SOL account | About 0.0008 SOL, when you pay with SOL and the wallet has none | In the same transaction |
 
 - `feeBps` in the quote is the opening fee rate. The program takes the fee itself, inside the open: `amountPerCycle` x `cycles` x `feeBps` / 10,000, rounded down, from the owner's input account to Carbium's fee account for the input token.
 - Paying with SOL, the wallet needs the schedule plus the fee in SOL on top of the deposits. The opening wraps exactly the schedule plus the fee and nothing else.
-- A route that passes through tokens other than SOL needs a token account for each of them, owned by the DCA's authority. If a later buy's route needs another one, Carbium's keeper pays for it and the DCA records that amount.
-- Closing pays the keeper back exactly that: first from the DCA's authority account and the route accounts the close closes, then from the owner's wallet for the rest.
+- A route that passes through tokens other than SOL needs a token account for each of them, owned by the DCA's authority. If a later buy's route needs another one, the DCA's signer pays for it from the deposit and the DCA records that amount.
+- Closing pays the signer back exactly that, and it returns to the wallet with the rest of the deposit: first from the DCA's authority account and the route accounts the close closes, then from the owner's wallet for the rest.
 - That rest is `cost.middleShortfall`: `"0"` unless the DCA owes more than its authority account holds (about 0.003 SOL, part of the opening's deposits) plus the rent of the route accounts closed with it.
+
+#### A signer for each DCA
+
+Every new DCA opened on https://dex.carbium.io, or with `"certified": true`, has a signer made for it alone. No other DCA uses it.
+
+- The opening puts a small SOL deposit on it. The signer pays the network fee of each buy from that deposit.
+- What is left goes back to the owner's wallet by itself when the DCA ends: after its last buy, a withdrawal of everything, or a close. If the DCA still owes the signer for a route account, it goes back after the close.
+- `crank` in a DCA's read is this signer while the DCA runs. The DCA program, Carbium's fee wallet and the schedule are public as before, so a DCA can still be recognised as a Carbium DCA.
+- An older DCA, or one opened without `certified`, has no signer of its own: Carbium's keeper sends its buys and pays their network fee, and there is no deposit.
+
+To give your own integration's DCAs a signer of their own:
+
+1. Download `check.mjs` again. The new one has `keeperOf`.
+2. Send `"certified": true` with `POST /open`.
+3. Pass the answer's `signer` to `keeperOf`, for an opening and for an update, and use what it gives as `ctx.keeper`, with the same `signer` in `ctx` ([Check, sign and send](#check-sign-and-send)).
+4. For a close, take `payer` from the DCA's own account ([Close: the check](#close-the-check)).
+
+With the old `check.mjs`, change nothing: leave `certified` out, and your openings go on with Carbium's keeper, which then pays the network fee of each buy. The old check refuses a DCA with its own signer, also when you resume one that was opened elsewhere, or close one that owes its signer for a route account.
 

@@ -1,6 +1,7 @@
 # Carbium skills
 
-The `carbium` plugin gives your coding agent two of Carbium's guides as skills, in Claude Code, Cursor and Codex:
+The `carbium` plugin gives your coding agent two of Carbium's guides as skills, in Claude Code, Grok Build, Cursor and
+Codex:
 
 - `carbium-solana-api`, from https://carbium.sh/skill.md and the area files it links (carbium.sh/skill/rpc.md and
   the rest): RPC, DAS, WebSocket subscriptions, the Carbon gRPC stream and quote and router at services.carbium.sh,
@@ -9,6 +10,9 @@ The `carbium` plugin gives your coding agent two of Carbium's guides as skills, 
 
 Each skill is its guide word for word, cut at its sections. Its `SKILL.md` holds the opening sections and a table of
 the reference files, and every other section is a file under `references/`.
+
+In Grok Build and Cursor the plugin also starts Carbium's MCP server, which works without a key. What it does and which
+keys it takes: [plugins/carbium/README.md](plugins/carbium/README.md).
 
 Get a free key at [carbium.sh](https://carbium.sh). [API docs](https://carbium.sh/docs) | [SDKs and tools](https://carbium.sh/sdk) | [Plans](https://carbium.sh/pricing.md)
 
@@ -28,8 +32,15 @@ claude plugin marketplace add carbium-sh/skills && claude plugin install carbium
 
 In a session, run `/plugin marketplace add carbium-sh/skills` and then `/plugin install carbium@carbium`.
 
-Cursor: open "Customize" and import this repository with "From GitHub Repository". Cursor reads the repository's
-`.cursor-plugin/marketplace.json`. Then install `carbium` and pick a project or user scope. To try it locally, copy
+Grok Build, in the terminal:
+
+```sh
+grok plugin marketplace add carbium-sh/skills
+grok plugin install carbium --trust
+```
+
+Grok Build desktop app and Cursor: open "Customize" and import this repository with "From GitHub Repository". The app reads the
+repository's `.cursor-plugin/marketplace.json`. Then install `carbium` and pick a project or user scope. To try it locally, copy
 the plugin from a clone of this repository and run "Developer: Reload Window":
 
 ```sh
@@ -50,7 +61,8 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
 
 - Claude Code: `claude plugin marketplace update carbium && claude plugin update carbium@carbium`, then restart. To
   get new versions by themselves, run `/plugin`, open the Marketplaces tab, select `carbium` and turn auto-update on.
-- Cursor: click "Refresh" on the imported repository, or turn on "Enable Auto Refresh".
+- Grok Build, in the terminal: `grok plugin marketplace update` and then `grok plugin update carbium`.
+- Grok Build desktop app and Cursor: click "Refresh" on the imported repository, or turn on "Enable Auto Refresh".
 - Codex: `codex plugin marketplace upgrade carbium`.
 - The `skills` command line: `npx skills update`.
 
@@ -58,9 +70,11 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
 
 - `plugins/carbium/skills/carbium-solana-api/` and `plugins/carbium/skills/carbium-dca/`: the skills. The build
   writes them; don't edit them by hand.
-- `plugins/carbium/.claude-plugin/`, `.cursor-plugin/` and `.codex-plugin/`: one plugin manifest per agent, all on
-  the same `skills/` folder.
-- `plugins/carbium/rules/carbium.mdc`: a Cursor rule that points to the skills.
+- `plugins/carbium/.claude-plugin/`, `.cursor-plugin/`, `.codex-plugin/` and `.grok-plugin/`: one plugin manifest per
+  agent, all on the same `skills/` folder.
+- `plugins/carbium/mcp.json`: the MCP server for the Grok Build desktop app and Cursor. The terminal reads it from
+  `.grok-plugin/plugin.json`. Claude Code and Codex get the skills only.
+- `plugins/carbium/rules/carbium.mdc`: a Grok Build and Cursor rule that points to the skills.
 - `.claude-plugin/`, `.cursor-plugin/` and `.agents/plugins/`: the marketplace file each agent reads at the
   repository root.
 - `source/carbium-skill.md`, `source/carbium-skill-<area>.md` (one per area file it links) and
@@ -82,7 +96,7 @@ python3 scripts/build-skills.py source/carbium-skill.md source/carbium-dca-skill
 python3 -m unittest discover -s tests
 ```
 
-Then raise the patch version in the same commit, the same in every manifest that carries one (the three `plugin.json`
+Then raise the patch version in the same commit, the same in every manifest that carries one (the four `plugin.json`
 files and the Claude Code and Cursor marketplace files). Claude Code keeps an installed plugin on its cached copy until
 that version changes. The tests fail when the versions differ, and CI fails when the skills changed and the version
 did not. After the push, tag the commit `v<version>` and publish a GitHub release for the tag. A daily run compares

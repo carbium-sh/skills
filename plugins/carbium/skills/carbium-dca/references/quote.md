@@ -22,6 +22,7 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `amount` | yes | One buy, in input base units, above 0 |
 | `slippageBps` | no | Default 50, at most 300 |
 | `owner` | no | The wallet that will own the DCA: the limits and the `cost` answered are that wallet's |
+| `certified`, `cycles` | no | With `certified=true` and the number of buys, `cost` includes the deposit on the DCA's own signer |
 
 | Answer | Meaning |
 |---|---|

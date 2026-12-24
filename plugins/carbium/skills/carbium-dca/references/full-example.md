@@ -38,7 +38,7 @@ The example's four numbered comments are the blocks [Quote](#quote), [Open a DCA
 // It spends real funds on Solana mainnet. Optional: DCA_API_KEY (sent as x-api-key), PER_BUY (base units), BUYS, START_AT.
 import { readFileSync } from 'node:fs'
 import { createKeyPairSignerFromBytes, getBase64EncodedWireTransaction, getBase64Encoder, getTransactionDecoder, signTransaction } from '@solana/kit'
-import { TOKEN_PROGRAM, ataOf, fromB64, refusals, walletChanges } from './check.mjs'
+import { TOKEN_PROGRAM, ataOf, fromB64, keeperOf, refusals, walletChanges } from './check.mjs'
 
 const API = (process.env.DCA_API ?? '').replace(/\/$/, ''), KEY = process.env.DCA_API_KEY
 if (!API || !process.env.KEYPAIR) { console.error('Set DCA_API (the API base the docs page names) and KEYPAIR (the path of your Solana key file).'); process.exit(2) }
@@ -47,13 +47,13 @@ const PER_BUY = BigInt(process.env.PER_BUY ?? 10_000_000), BUYS = Number(process
 const START_AT = Number(process.env.START_AT ?? 0) // 0: the first buy runs now
 
 const owner = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(readFileSync(process.env.KEYPAIR, 'utf8'))))
-// What the check holds every transaction to. The keeper and the fee wallet are Carbium's, named here and never taken from the API; the fee
+// What the check holds every transaction to. The keeper and the fee wallet are Carbium's, named here and never taken from the API: the keeper vouches for the DCA's own signer (keeperOf, below). The fee
 // account is that wallet's own account for the token paid with, derived here and not taken from the API. Both tokens of
 // this example are classic SPL tokens: for another pair, read each mint account for its token program (mintOf in check.mjs),
 // and paying with SOL add wsolAccount: await ataOf(owner.address, WSOL).
 const FEE_OWNER = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'
 const KEEPER = process.env.DCA_KEEPER ?? 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf' // production's keeper, unless you name another host's
-const ctx = { wallet: owner.address, keeper: KEEPER, feeOwner: FEE_OWNER, feeAccount: await ataOf(FEE_OWNER, USDC, TOKEN_PROGRAM),
+const base = { wallet: owner.address, feeOwner: FEE_OWNER, feeAccount: await ataOf(FEE_OWNER, USDC, TOKEN_PROGRAM),
   inMint: USDC, outMint: OUT, inProgram: TOKEN_PROGRAM, outProgram: TOKEN_PROGRAM, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 
 async function call(method, path, body) {
@@ -68,7 +68,7 @@ async function call(method, path, body) {
 
 /** Check the built transaction, sign it as the owner, check what was signed, send it with the built bytes beside it. */
 async function signAndSend(kind, built, want) {
-  const bytes = fromB64(built.txn_base64)
+  const bytes = fromB64(built.txn_base64), ctx = { ...base, signer: built.signer, keeper: await keeperOf(bytes, built.signer, KEEPER) }
   const why = refusals(kind, bytes, want, ctx)
   if (why.length) throw new Error(`not signing the ${kind}: ${why.join('; ')}`)
   const tx = await signTransaction([owner.keyPair], getTransactionDecoder().decode(getBase64Encoder().encode(built.txn_base64)))
@@ -89,7 +89,7 @@ const want = { amountPerCycle: PER_BUY, cycles: BUYS, intervalSecs: EVERY, first
 
 // 2. Build the opening, check it, sign it, send it.
 const built = await call('POST', '/open', { owner: owner.address, inputMint: USDC, outputMint: OUT, cycles: BUYS, amountPerCycle: String(PER_BUY),
-  intervalSecs: EVERY, minOutE6: String(want.minOutE6), maxSlippageBps: 50, startAt: START_AT })
+  intervalSecs: EVERY, minOutE6: String(want.minOutE6), maxSlippageBps: 50, startAt: START_AT, certified: true })
 const opened = await signAndSend('open', built, want)
 console.log('open sent', opened.signature, 'DCA', built.position)
 
@@ -97,9 +97,11 @@ console.log('open sent', opened.signature, 'DCA', built.position)
 const dca = await until('the DCA', () => call('GET', `/position/${built.position}`).then((p) => (p.closed ? null : p)))
 console.log('buys done', dca.cyclesDone, 'of', dca.cyclesTotal, '| in escrow', dca.escrow, '| bought', dca.cumOut)
 
-// 4. Close it: what is left in the escrow and the deposits return to the wallet.
+// 4. Close it: what is left in the escrow and the deposits return to the wallet. payer is the key the DCA pays back for route accounts;
+//    the program itself pays no other key than the one it recorded.
 const closing = await call('POST', '/close', { owner: owner.address, position: built.position })
-const closed = await signAndSend('close', closing, { position: built.position })
+const { middleDebt } = await call('GET', `/position/${built.position}`)
+const closed = await signAndSend('close', closing, { position: built.position, payer: middleDebt?.payer ?? null })
 await until('the close', () => call('GET', `/position/${built.position}`).then((p) => p.closed, (e) => /position_not_found/.test(e.message)))
 console.log('close sent', closed.signature)
 ```

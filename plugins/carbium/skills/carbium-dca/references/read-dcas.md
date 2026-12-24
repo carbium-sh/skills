@@ -42,14 +42,14 @@ Check: when a buy does not run, `cyclesDone` and `nextTs` stay, `status` is `wai
 | `minOutE6`, `maxSlippageBps` | string, number | The max price as the program stores it (`"0"`: no max price), and the slippage limit |
 | `cumIn`, `cumOut` | string | Spent so far in input base units, bought so far in output base units |
 | `escrow` | string or null | What is left in the escrow, in input base units |
-| `crank` | string | The key that sends the buys besides the owner: Carbium's keeper while it runs, the owner alone while it is paused |
+| `crank` | string | The key that sends the buys besides the owner: the DCA's own signer while it runs (Carbium's keeper for one opened without `certified`), the owner alone while it is paused |
 | `active` | boolean | False once the last buy ran or a full withdrawal emptied it |
 | `status`, `statusCode` | string | The DCA's state and why ([Status](#status)) |
 | `statusDetail` | string or null | The reason in words; the wording can change |
 | `lastTry` | object or null | The last try at a buy: `at` (unix seconds), `cycle`, `result` (`filled`, `missed`, `refused`, `deferred` or `skipped`), `code`, `detail`, `signature` |
 | `openedSlot` | number or null | The slot at which the service first saw this opening: the opening's own slot when it saw it live |
 | `openedSignature` | string or null | The transaction that opened this DCA (`https://solscan.io/tx/<it>` shows it). Null until the service has found it on the chain |
-| `middleDebt` | object or null | `{payer, owed}`: lamports the close pays Carbium back for route accounts |
+| `middleDebt` | object or null | `{payer, owed}`: lamports the close pays back for route accounts, and the key that paid for them |
 | `fills` | list | One DCA only: this opening's newest 100 buys, oldest first |
 | `ownerIn`, `ownerOut`, `tracked` | string or null, boolean | One DCA only: the owner's balances of the two tokens in base units, and whether the service's index has seen this DCA |
 
@@ -95,7 +95,7 @@ if (account.owner !== DCA_PROGRAM) throw new Error('not a DCA')
 const p = positionOf(account.data)   // null when the data is not shaped like a DCA's
 ```
 
-The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps` and `owed`, the lamports a close pays the keeper back. The DCA is paused when `crank` equals `owner`.
+The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps`, `owed`, the lamports a close pays back for route accounts, and `payer`, the key that paid for them (null when nothing is owed). The DCA is paused when `crank` equals `owner`.
 
 Check: a DCA is an account of 228 bytes owned by the program, at the address derived from the seeds `"dca-pos"`, owner, output mint and one index byte. Its escrow is the input token account of the address derived from `"dca-auth"` and the DCA's address. The published interface gives every field; `crank` is its `crank_authority`.
 

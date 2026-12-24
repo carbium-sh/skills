@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "carbium": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@carbium/mcp",
+        "--carbium-sh-only"
+      ]
+    }
+  }
+}

@@ -347,7 +347,7 @@ class Navigation(unittest.TestCase):
             with self.subTest(skill=skill):
                 files = self.files(skill)
                 self.assertEqual(self.stated_links(files), self.expected_links(files))
-        self.assertEqual(sum(map(len, self.expected_links(self.files("carbium-dca")).values())), 28)
+        self.assertEqual(sum(map(len, self.expected_links(self.files("carbium-dca")).values())), 29)
 
     def test_a_moved_heading_moves_its_link_line(self):
         sections = [(t, "references/reading.md" if t == "Read DCAs" else f, r)
@@ -486,9 +486,9 @@ class WordForWord(unittest.TestCase):
         self.assertNotEqual(lands_once(DCA_SOURCE.read_text(encoding="utf-8"), files), [])
 
     def test_our_own_text_never_says_validator(self):
-        own = [ROOT / "README.md", PLUGIN / "rules" / "carbium.mdc", *ROOT.glob(".*-plugin/marketplace.json"),
+        own = [ROOT / "README.md", PLUGIN / "README.md", PLUGIN / "rules" / "carbium.mdc", *ROOT.glob(".*-plugin/marketplace.json"),
                ROOT / ".agents" / "plugins" / "marketplace.json", *PLUGIN.glob(".*-plugin/plugin.json")]
-        self.assertEqual(len(own), 8)
+        self.assertEqual(len(own), 10)
         self.assertEqual([p.name for p in own if "validator" in p.read_text(encoding="utf-8").lower()], [])
 
 
@@ -589,11 +589,13 @@ class Manifests(unittest.TestCase):
                 manifest = self.load(f"plugins/carbium/.{agent}-plugin/plugin.json")
                 self.assertEqual(manifest["name"], "carbium")
                 self.assertNotIn("mcpServers", manifest)
+        claude_manifest, grok = (self.load(f"plugins/carbium/.{agent}-plugin/plugin.json") for agent in ("claude", "grok"))
+        self.assertEqual({k: v for k, v in grok.items() if k not in ("logo", "mcpServers")}, claude_manifest)
         self.assertEqual(self.load("plugins/carbium/.codex-plugin/plugin.json")["skills"], "./skills/")
         claude, cursor = self.load(".claude-plugin/marketplace.json"), self.load(".cursor-plugin/marketplace.json")
         codex = self.load(".agents/plugins/marketplace.json")
         # One version everywhere: Claude Code keeps an install on its cached copy until this string changes.
-        versions = {self.load(f"plugins/carbium/.{agent}-plugin/plugin.json").get("version") for agent in ("claude", "cursor", "codex")}
+        versions = {self.load(f"plugins/carbium/.{agent}-plugin/plugin.json").get("version") for agent in ("claude", "cursor", "codex", "grok")}
         versions |= {claude["version"], cursor["metadata"]["version"]}
         self.assertEqual(len(versions), 1, versions)
         self.assertRegex(versions.pop(), r"^\d+\.\d+\.\d+$")
@@ -604,7 +606,18 @@ class Manifests(unittest.TestCase):
         self.assertTrue({"installation", "authentication"} <= set(codex["plugins"][0]["policy"]))
         self.assertIn("category", codex["plugins"][0])
         self.assertTrue((PLUGIN / "skills" / "carbium-solana-api" / "SKILL.md").is_file())
-        self.assertEqual(sorted(p.name for p in PLUGIN.rglob("*mcp*.json")), [])
+
+    def test_the_mcp_server_reaches_grok_build_and_cursor_only(self):
+        server = {"command": "npx", "args": ["-y", "@carbium/mcp", "--carbium-sh-only"]}
+        # The server exits on a CARBIUM_KEY that is not a key, and the desktop app may pass ${CARBIUM_KEY} on as it is
+        # written: mcp.json sets no env. The terminal expands ${CARBIUM_KEY:-} to nothing when it is unset.
+        self.assertEqual(self.load("plugins/carbium/mcp.json"), {"mcpServers": {"carbium": server}})
+        self.assertEqual(self.load("plugins/carbium/.grok-plugin/plugin.json")["mcpServers"],
+                         {"carbium": server | {"env": {"CARBIUM_KEY": "${CARBIUM_KEY:-}"}}})
+        # Claude Code and Codex would start a server from .mcp.json.
+        self.assertEqual([str(p.relative_to(PLUGIN)) for p in PLUGIN.rglob("*mcp*.json")], ["mcp.json"])
+        for agent in ("cursor", "grok"):
+            self.assertTrue((PLUGIN / self.load(f"plugins/carbium/.{agent}-plugin/plugin.json")["logo"]).is_file())
 
     def test_one_description_says_where_each_api_lives(self):
         texts = {f"plugins/carbium/.{agent}-plugin/plugin.json": self.load(f"plugins/carbium/.{agent}-plugin/plugin.json")

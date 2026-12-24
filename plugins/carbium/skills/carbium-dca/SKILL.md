@@ -18,9 +18,9 @@ A DCA buys one token with another in equal parts on a schedule. The API builds e
 
 #### Who can do what
 
-- The opening moves the whole schedule into the DCA's escrow and names Carbium's keeper as the key that sends its buys.
+- The opening moves the whole schedule into the DCA's escrow and names one key that may send its buys: a signer made for that DCA alone, used for no other.
 - The escrow is a token account whose only authority is an address of the DCA program, one per DCA. No Carbium key can take the funds out, and Carbium never holds the owner's key.
-- The keeper can do one thing: send a due buy, a swap of that buy's part through Carbium's router. The program takes the amount from the schedule, not from the keeper, and allows one buy per interval.
+- Carbium's keeper holds that signer and can do one thing with it: send a due buy, a swap of that buy's part through Carbium's router. The program takes the amount from the schedule, not from the keeper, and allows one buy per interval.
 - The program refuses a buy outside the slippage limit, measured from the quote the keeper sends with it, or over the max price, the owner's own limit held on chain.
 - What is bought goes to the owner's own token account in the same transaction, or to the wallet as plain SOL.
 - Only the owner can pause, resume, change the limits, withdraw and close.
@@ -49,7 +49,7 @@ Codex, Cursor and other agents read the same file from their own skills folder, 
 
 - Use this file when a task opens, reads, changes or closes a Carbium DCA, or builds on its API.
 - The owner signs. Never ask for, print or store a seed phrase or a private key. A script that signs reads a key file whose path the owner gives (`KEYPAIR` in the example).
-- Before any signature, run `refusals` from `check.mjs` on the built transaction. After signing, run `walletChanges` on the signed one. If either returns a reason, stop: do not sign, do not send.
+- Before any signature, run `keeperOf` and `refusals` from `check.mjs` on the built transaction. After signing, run `walletChanges` on the signed one. If either returns a reason, stop: do not sign, do not send.
 - Amounts are integers in the token's base units, as decimal strings. Take decimals and the token program from the mint account.
 - This is Solana mainnet and the funds are real. Show the owner the schedule, the fee rate and the total with the fee, and send only on the owner's yes.
 - An opening is not safe to repeat. Pass your own `index` and keep it, so a retry answers `position_exists`.
@@ -100,7 +100,7 @@ curl -s "$DCA_API/health"
 |---|---|
 | The DCA program | `dca1HQzdAnibwxoE7vMYdEmYhqggVUjADsB9YAXdDoi` |
 | Its interface on chain (Program Metadata account) | `Gh6d4Tr9TgKbnQdhJmvrhdmnWQd7NpitL9jHLhdqV9dG` |
-| Carbium's keeper | `dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf` |
+| Carbium's keeper, which vouches for each DCA's signer | `dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf` |
 | Carbium's fee wallet | `cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV` |
 | Its fee account for USDC | `2sAZArTKkqhBKM3XboQYNbRwgGe8MC3X8RZBVpfW7z6H` |
 | Wrapped SOL mint | `So11111111111111111111111111111111111111112` |
@@ -163,7 +163,7 @@ Every other section of the guide is its own file under `references/`. Open the o
 | Section | File | Parts |
 |---|---|---|
 | Quote | [references/quote.md](references/quote.md) | Quote: fields |
-| Open a DCA | [references/open-a-dca.md](references/open-a-dca.md) | Open: fields; What a build answers; Open: the check; Run many DCAs; Max price steps; Tokens; Fees and deposits |
+| Open a DCA | [references/open-a-dca.md](references/open-a-dca.md) | Open: fields; What a build answers; Open: the check; Run many DCAs; Max price steps; Tokens; Fees and deposits; A signer for each DCA |
 | Check, sign and send | [references/check-sign-and-send.md](references/check-sign-and-send.md) | What the check enforces; After the wallet signed; Send fields |
 | Read DCAs | [references/read-dcas.md](references/read-dcas.md) | GET /positions; GET /position/{address}; A DCA's fields; Status; Timing; Read a DCA from the chain; GET /history; History fields |
 | Change or close a DCA | [references/change-or-close-a-dca.md](references/change-or-close-a-dca.md) | POST /update; Update: fields; Update: the check; POST /withdraw; Withdraw: the check; Partial withdrawal; POST /close; Close: the check |
@@ -206,6 +206,7 @@ A refusal is `{"ok": false, "err": "<code>", "detail": "<text>"}`: treat an answ
 | `send_refused`, `program_error` | 422 | The chain refused it; `detail` says why | Read `detail`, rebuild |
 | `door_busy` | 503 | The service is at its share of chain reads, quotes or sends this second, or the network refused a send | Wait the seconds in its `Retry-After` header, then retry |
 | `rpc_unavailable` | 502 | The network did not answer right now | Ask again; send the same signed transaction again |
+| `signer_unavailable` | 503 | The DCA's own signer could not be made just now. Nothing was built | Retry in a few seconds |
 | `quote_unavailable` | 502 | No price right now | Retry shortly |
 | `swap_tag_not_applied` | 502 | Buys cannot run right now, so nothing is built | Retry later |
 | `internal` | 500 | The service failed on its side | Retry; read the position before sending again |

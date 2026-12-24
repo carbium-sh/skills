@@ -18,9 +18,9 @@ A DCA buys one token with another in equal parts on a schedule. The API builds e
 
 #### Who can do what
 
-- The opening moves the whole schedule into the DCA's escrow and names Carbium's keeper as the key that sends its buys.
+- The opening moves the whole schedule into the DCA's escrow and names one key that may send its buys: a signer made for that DCA alone, used for no other.
 - The escrow is a token account whose only authority is an address of the DCA program, one per DCA. No Carbium key can take the funds out, and Carbium never holds the owner's key.
-- The keeper can do one thing: send a due buy, a swap of that buy's part through Carbium's router. The program takes the amount from the schedule, not from the keeper, and allows one buy per interval.
+- Carbium's keeper holds that signer and can do one thing with it: send a due buy, a swap of that buy's part through Carbium's router. The program takes the amount from the schedule, not from the keeper, and allows one buy per interval.
 - The program refuses a buy outside the slippage limit, measured from the quote the keeper sends with it, or over the max price, the owner's own limit held on chain.
 - What is bought goes to the owner's own token account in the same transaction, or to the wallet as plain SOL.
 - Only the owner can pause, resume, change the limits, withdraw and close.
@@ -49,7 +49,7 @@ Codex, Cursor and other agents read the same file from their own skills folder, 
 
 - Use this file when a task opens, reads, changes or closes a Carbium DCA, or builds on its API.
 - The owner signs. Never ask for, print or store a seed phrase or a private key. A script that signs reads a key file whose path the owner gives (`KEYPAIR` in the example).
-- Before any signature, run `refusals` from `check.mjs` on the built transaction. After signing, run `walletChanges` on the signed one. If either returns a reason, stop: do not sign, do not send.
+- Before any signature, run `keeperOf` and `refusals` from `check.mjs` on the built transaction. After signing, run `walletChanges` on the signed one. If either returns a reason, stop: do not sign, do not send.
 - Amounts are integers in the token's base units, as decimal strings. Take decimals and the token program from the mint account.
 - This is Solana mainnet and the funds are real. Show the owner the schedule, the fee rate and the total with the fee, and send only on the owner's yes.
 - An opening is not safe to repeat. Pass your own `index` and keep it, so a retry answers `position_exists`.
@@ -100,7 +100,7 @@ curl -s "$DCA_API/health"
 |---|---|
 | The DCA program | `dca1HQzdAnibwxoE7vMYdEmYhqggVUjADsB9YAXdDoi` |
 | Its interface on chain (Program Metadata account) | `Gh6d4Tr9TgKbnQdhJmvrhdmnWQd7NpitL9jHLhdqV9dG` |
-| Carbium's keeper | `dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf` |
+| Carbium's keeper, which vouches for each DCA's signer | `dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf` |
 | Carbium's fee wallet | `cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV` |
 | Its fee account for USDC | `2sAZArTKkqhBKM3XboQYNbRwgGe8MC3X8RZBVpfW7z6H` |
 | Wrapped SOL mint | `So11111111111111111111111111111111111111112` |
@@ -174,6 +174,7 @@ Check: `ok` is true and your `amount` is at or over `limits.minAmountPerCycle`. 
 | `amount` | yes | One buy, in input base units, above 0 |
 | `slippageBps` | no | Default 50, at most 300 |
 | `owner` | no | The wallet that will own the DCA: the limits and the `cost` answered are that wallet's |
+| `certified`, `cycles` | no | With `certified=true` and the number of buys, `cost` includes the deposit on the DCA's own signer |
 
 | Answer | Meaning |
 |---|---|
@@ -191,7 +192,7 @@ An unsigned transaction that opens a schedule, here 2 buys of 10 USDC, one a day
 
 ```bash
 curl -s -X POST "$DCA_API/open" -H 'content-type: application/json' \
-  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400}'
+  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"certified":true}'
 ```
 
 An opening is not safe to repeat: a build after the first one landed opens a second DCA and pays a second opening fee. With your own `index` that build answers `position_exists`.
@@ -212,6 +213,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 | `maxPrice` | no, or `minOutE6` | Your max price, in input tokens per whole output token: no buy runs above it ([Max price steps](#max-price-steps)) |
 | `maxSlippageBps` | no | Default 50, at most 300 |
 | `startAt` | no | Unix seconds of the first buy, up to 30 days ahead. 0 or absent: now |
+| `certified` | no | `true`: the DCA gets a signer of its own, named in the answer's `signer`. Send it once your check is a `check.mjs` that has `keeperOf` ([A signer for each DCA](#a-signer-for-each-dca)) |
 | `index` | no | Which of the owner's DCAs for this output token, 0 to 255. Absent: the first of 0 to 15 that is free when the build runs |
 
 #### What a build answers
@@ -222,7 +224,8 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 | `blockhash`, `last_valid_block_height` | Its blockhash and the last block height at which it can land |
 | `position` | The DCA's address |
 | `index`, `escrowAccount`, `authority` | `/open`: the index used, the escrow's address and the DCA's own authority |
-| `cost` | Lamports. `feeLamports` on every build. `/open` adds `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
+| `signer` | `/open` with `certified`, and an `/update` that leaves such a DCA running: `address`, the DCA's own signer, and `certificate`, the keeper's signature for it in base64 |
+| `cost` | Lamports. `feeLamports` on every build. `/open` adds `signerDeposit` (with `certified`), `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
 | `cost.wrapLamports` | Paying with SOL: the schedule plus the fee, plus the rent of a wrapped SOL account when the wallet has none. Else `"0"` |
 | `summary` | Its addresses, mints, token programs and amounts are facts to compare with your request. `instructions` is a list of labels whose wording can change. A close adds `middleDebt` |
 | `plan` | `/open`: what the transaction does, in fields |
@@ -235,7 +238,8 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 - Paid with SOL, it also wraps it: one transfer of exactly the schedule plus the fee from the wallet into its own wrapped SOL account, placed before the open, and a sync of that account.
 - It may close that account back to the wallet after the DCA's instructions. The service leaves it open when the wallet already had one.
 - It has exactly one `open` and one keeper setting, for your owner, tokens, amount, number of buys, interval, start and max price. With `want.minOutE6` at `0n`, only an open with no max price passes.
-- The keeper it names is Carbium's keeper and no other key.
+- The key it hands the DCA to is the signer Carbium's keeper vouches for, for this owner and this DCA, or the keeper itself when the answer has no `signer`. Any other key is refused.
+- With a signer of its own it has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy. Without one it has none.
 - The fee rate it names is the `feeBps` you were quoted, inside 5 to 50 bps as the program also requires. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
 
 #### Run many DCAs
@@ -244,7 +248,7 @@ Many schedules from one wallet, each opening safe to retry because you choose it
 
 ```bash
 curl -s -X POST "$DCA_API/open" -H 'content-type: application/json' \
-  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"index":7}'
+  -d '{"owner":"'$OWNER'","inputMint":"'$IN_MINT'","outputMint":"'$OUT_MINT'","cycles":2,"amountPerCycle":"10000000","intervalSecs":86400,"index":7,"certified":true}'
 ```
 
 The answer: the `index` you passed and `position`, the address that comes from the owner, the token bought and `index`. The token paid with is not part of it.
@@ -280,34 +284,54 @@ The owner pays each of these except the router fee, which comes out of the buy.
 |---|---|---|
 | Opening fee | 5 bps (0.05%) of the whole schedule, in the input token, on top of the schedule | No, even when you close early |
 | Router fee | 5 bps of each buy | No |
-| Network fee | 5,000 lamports for each transaction the owner signs. Carbium pays it for every buy | No |
-| Deposits | About 0.01 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |
-| Carbium's fee account | `cost.feeAccountRent`: about 0.0015 SOL for a classic token, more for a Token-2022 token with extensions, 0 when the account exists | No |
-| Route accounts | `cost.middleAccountsRent`: about 0.0015 SOL each for up to two at opening, 0 for a direct route | At close, for the empty ones |
-| Wrapped SOL account | About 0.0015 SOL, when you pay with SOL and the wallet has none | In the same transaction |
+| Network fee | 5,000 lamports for each transaction the owner signs | No |
+| Signer deposit | `cost.signerDeposit`: about 0.003 SOL, 0.008 SOL for 1,000 buys. It pays the network fee of each buy, 0.000005 SOL | What is left, when the DCA ends |
+| Deposits | About 0.008 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |
+| Carbium's fee account | `cost.feeAccountRent`: about 0.0008 SOL for a classic token, more for a Token-2022 token with extensions, 0 when the account exists | No |
+| Route accounts | `cost.middleAccountsRent`: about 0.0008 SOL each for up to two at opening, 0 for a direct route | At close, for the empty ones |
+| Wrapped SOL account | About 0.0008 SOL, when you pay with SOL and the wallet has none | In the same transaction |
 
 - `feeBps` in the quote is the opening fee rate. The program takes the fee itself, inside the open: `amountPerCycle` x `cycles` x `feeBps` / 10,000, rounded down, from the owner's input account to Carbium's fee account for the input token.
 - Paying with SOL, the wallet needs the schedule plus the fee in SOL on top of the deposits. The opening wraps exactly the schedule plus the fee and nothing else.
-- A route that passes through tokens other than SOL needs a token account for each of them, owned by the DCA's authority. If a later buy's route needs another one, Carbium's keeper pays for it and the DCA records that amount.
-- Closing pays the keeper back exactly that: first from the DCA's authority account and the route accounts the close closes, then from the owner's wallet for the rest.
+- A route that passes through tokens other than SOL needs a token account for each of them, owned by the DCA's authority. If a later buy's route needs another one, the DCA's signer pays for it from the deposit and the DCA records that amount.
+- Closing pays the signer back exactly that, and it returns to the wallet with the rest of the deposit: first from the DCA's authority account and the route accounts the close closes, then from the owner's wallet for the rest.
 - That rest is `cost.middleShortfall`: `"0"` unless the DCA owes more than its authority account holds (about 0.003 SOL, part of the opening's deposits) plus the rent of the route accounts closed with it.
+
+#### A signer for each DCA
+
+Every new DCA opened on https://dex.carbium.io, or with `"certified": true`, has a signer made for it alone. No other DCA uses it.
+
+- The opening puts a small SOL deposit on it. The signer pays the network fee of each buy from that deposit.
+- What is left goes back to the owner's wallet by itself when the DCA ends: after its last buy, a withdrawal of everything, or a close. If the DCA still owes the signer for a route account, it goes back after the close.
+- `crank` in a DCA's read is this signer while the DCA runs. The DCA program, Carbium's fee wallet and the schedule are public as before, so a DCA can still be recognised as a Carbium DCA.
+- An older DCA, or one opened without `certified`, has no signer of its own: Carbium's keeper sends its buys and pays their network fee, and there is no deposit.
+
+To give your own integration's DCAs a signer of their own:
+
+1. Download `check.mjs` again. The new one has `keeperOf`.
+2. Send `"certified": true` with `POST /open`.
+3. Pass the answer's `signer` to `keeperOf`, for an opening and for an update, and use what it gives as `ctx.keeper`, with the same `signer` in `ctx` ([Check, sign and send](#check-sign-and-send)).
+4. For a close, take `payer` from the DCA's own account ([Close: the check](#close-the-check)).
+
+With the old `check.mjs`, change nothing: leave `certified` out, and your openings go on with Carbium's keeper, which then pays the network fee of each buy. The old check refuses a DCA with its own signer, also when you resume one that was opened elsewhere, or close one that owes its signer for a route account.
 
 ## Check, sign and send
 
 The owner's signed transaction on its way to the chain, sent only after the check passed on the built bytes and on the signed ones.
 
 ```js
-import { WSOL, ataOf, fromB64, mintOf, refusals, walletChanges } from './check.mjs'
+import { WSOL, ataOf, fromB64, keeperOf, mintOf, refusals, walletChanges } from './check.mjs'
 const feeOwner = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'   // Carbium's fee wallet
 const tin = mintOf(inputMintAccount), tout = mintOf(outputMintAccount)   // each mint account {owner, data}, read through your own RPC
 if (!tin || !tout || tin.refuse || tout.refuse) throw new Error('a DCA cannot use this token')
-const ctx = { wallet, keeper: 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf', feeOwner, feeAccount: await ataOf(feeOwner, inputMint, tin.program),
+const bytes = fromB64(built.txn_base64), { signer } = built   // the DCA's own signer; keeperOf gives its address, or null when the keeper does not vouch for it
+const ctx = { wallet, signer, keeper: await keeperOf(bytes, signer, 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf'), feeOwner, feeAccount: await ataOf(feeOwner, inputMint, tin.program),
   wsolAccount: await ataOf(wallet, WSOL), inMint: inputMint, outMint: outputMint, inProgram: tin.program, outProgram: tout.program, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 const want = { amountPerCycle: 10_000_000n, cycles: 2, intervalSecs: 86_400, firstTs: 0n, minOutE6: 0n, maxSlippageBps: 50, feeBps: quote.feeBps }
-const why = refusals('open', fromB64(built.txn_base64), want, ctx)
+const why = refusals('open', bytes, want, ctx)
 if (why.length) throw new Error(why.join('; '))   // do not sign
 // the owner signs; signed is the result in base64
-const changed = walletChanges(fromB64(built.txn_base64), fromB64(signed), ctx)
+const changed = walletChanges(bytes, fromB64(signed), ctx)
 if (changed.length) throw new Error(changed.join('; '))   // do not send
 ```
 
@@ -320,7 +344,7 @@ Check: `refusals` returns no reason before the owner signs, and `walletChanges` 
 
 #### What the check enforces
 
-You should not have to trust the transaction the API builds. `check.mjs`, the check the DCA page at https://dex.carbium.io/dca runs, gives `refusals(kind, bytes, want, ctx)`: the reasons not to sign, for kind `open`, `update`, `withdraw` or `close`. It refuses any other kind. `check.mjs` is one file, with no dependency.
+You should not have to trust the transaction the API builds. `check.mjs`, the check the DCA page at https://dex.carbium.io/dca runs, gives `refusals(kind, bytes, want, ctx)`: the reasons not to sign, for kind `open`, `update`, `withdraw` or `close`. It refuses any other kind. `keeperOf(bytes, signer, keeper)` comes first: it checks the keeper's certificate for the DCA's own signer and gives the key `ctx.keeper` must be. `check.mjs` is one file, with no dependency.
 
 Read each token's decimals and token program from its mint account through your own RPC, never from the API or a token list. `mintOf({ owner, data })` gives `program`, `decimals` and `refuse`, the reason a DCA cannot use a Token-2022 token. The fee account is derived with the input token's own program, classic or Token-2022.
 
@@ -374,14 +398,14 @@ Check: when a buy does not run, `cyclesDone` and `nextTs` stay, `status` is `wai
 | `minOutE6`, `maxSlippageBps` | string, number | The max price as the program stores it (`"0"`: no max price), and the slippage limit |
 | `cumIn`, `cumOut` | string | Spent so far in input base units, bought so far in output base units |
 | `escrow` | string or null | What is left in the escrow, in input base units |
-| `crank` | string | The key that sends the buys besides the owner: Carbium's keeper while it runs, the owner alone while it is paused |
+| `crank` | string | The key that sends the buys besides the owner: the DCA's own signer while it runs (Carbium's keeper for one opened without `certified`), the owner alone while it is paused |
 | `active` | boolean | False once the last buy ran or a full withdrawal emptied it |
 | `status`, `statusCode` | string | The DCA's state and why ([Status](#status)) |
 | `statusDetail` | string or null | The reason in words; the wording can change |
 | `lastTry` | object or null | The last try at a buy: `at` (unix seconds), `cycle`, `result` (`filled`, `missed`, `refused`, `deferred` or `skipped`), `code`, `detail`, `signature` |
 | `openedSlot` | number or null | The slot at which the service first saw this opening: the opening's own slot when it saw it live |
 | `openedSignature` | string or null | The transaction that opened this DCA (`https://solscan.io/tx/<it>` shows it). Null until the service has found it on the chain |
-| `middleDebt` | object or null | `{payer, owed}`: lamports the close pays Carbium back for route accounts |
+| `middleDebt` | object or null | `{payer, owed}`: lamports the close pays back for route accounts, and the key that paid for them |
 | `fills` | list | One DCA only: this opening's newest 100 buys, oldest first |
 | `ownerIn`, `ownerOut`, `tracked` | string or null, boolean | One DCA only: the owner's balances of the two tokens in base units, and whether the service's index has seen this DCA |
 
@@ -427,7 +451,7 @@ if (account.owner !== DCA_PROGRAM) throw new Error('not a DCA')
 const p = positionOf(account.data)   // null when the data is not shaped like a DCA's
 ```
 
-The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps` and `owed`, the lamports a close pays the keeper back. The DCA is paused when `crank` equals `owner`.
+The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps`, `owed`, the lamports a close pays back for route accounts, and `payer`, the key that paid for them (null when nothing is owed). The DCA is paused when `crank` equals `owner`.
 
 Check: a DCA is an account of 228 bytes owned by the program, at the address derived from the seeds `"dca-pos"`, owner, output mint and one index byte. Its escrow is the input token account of the address derived from `"dca-auth"` and the DCA's address. The published interface gives every field; `crank` is its `crank_authority`.
 
@@ -479,11 +503,11 @@ The answer: `txn_base64`, with `summary.paused` and `summary.maxPriceHeld` as th
 import { fromB64, positionOf, refusals } from './check.mjs'
 const p = positionOf(positionAccount.data)   // the DCA's own account, read through your own RPC
 const keep = { position, minOutE6: p.minOutE6, maxSlippageBps: p.maxSlippageBps }
-const why = refusals('update', fromB64(built.txn_base64), { ...keep, paused: true }, ctx)   // paused: false for a resume
+const why = refusals('update', fromB64(built.txn_base64), { ...keep, paused: true }, ctx)   // paused: false for a resume, with ctx.keeper from keeperOf and this answer's signer
 ```
 
 - A pause, a resume and new limits are all kind `update`: one keeper setting on the position you named. The check also passes the creation of the owner's own token accounts for the two tokens, which the service does not add, and a compute budget under your cap (`ctx.maxPriorityLamports`).
-- `want` is `{ position, paused, minOutE6, maxSlippageBps }`, the values as they must be after the write, `minOutE6` as a BigInt and `maxSlippageBps` as a number. `paused: true` names the owner's wallet as the only key that may run the DCA, `false` names Carbium's keeper.
+- `want` is `{ position, paused, minOutE6, maxSlippageBps }`, the values as they must be after the write, `minOutE6` as a BigInt and `maxSlippageBps` as a number. `paused: true` names the owner's wallet as the only key that may run the DCA, `false` names the DCA's own signer, or Carbium's keeper for a DCA without one.
 - For a pause or a resume the two limits are the ones the DCA has. Read them with `positionOf` ([Read a DCA from the chain](#read-a-dca-from-the-chain)), or keep the ones you set last, at opening or at your last update.
 - The API's read shows the same two values, but taken from the API a wrong answer there would pass the check.
 
@@ -526,11 +550,12 @@ Keep the mints and amounts of a DCA you follow: once closed, it answers its buys
 
 The answer: `txn_base64` and `cost.middleShortfall`, lamports the close takes from the wallet for route accounts ([Fees and deposits](#fees-and-deposits)).
 
-`refusals('close', fromB64(built.txn_base64), { position }, ctx)` returns no reason.
+`refusals('close', fromB64(built.txn_base64), { position, payer }, ctx)` returns no reason, with `payer` from `positionOf` ([Read a DCA from the chain](#read-a-dca-from-the-chain)). A close needs no `signer`.
 
 - It is one close on the position you named. It may create the owner's own token accounts for both tokens, except that SOL bought needs none, and set a compute budget under your cap (`ctx.maxPriorityLamports`).
 - With a Token-2022 token it may first move that token's withheld fees from the DCA's own two accounts to the mint, and it may name route accounts of the DCA to close with it.
-- With `want` as `{ position, owed, middles, agreed }` it is also held to what the DCA owes the keeper. With `position` alone that part is not checked.
+- Only the owner or `payer` can be paid for route accounts. With `payer` left out it is `ctx.keeper`, which is right only for a DCA without a signer of its own.
+- With `want` as `{ position, payer, owed, middles, agreed }` it is also held to what the DCA owes for them. Without `owed` that part is not checked.
 - `owed` is `positionOf(data).owed`, and `agreed` the lamports the owner accepted to pay from the wallet, 0 if you did not ask.
 - `middles` is the lamports, as a BigInt, of the accounts `closeMiddles(bytes)` names that are empty classic token accounts (165 bytes, amount 0, owned by the classic token program), each read through your RPC. Count no other account: the program skips any other.
 - A close that would take more than `agreed` from the wallet is refused. The check counts `owed` less `middles` against `agreed` and leaves the DCA's own lamports out, so ask the owner for that difference, never for `cost.middleShortfall`.
@@ -569,7 +594,7 @@ The example's four numbered comments are the blocks [Quote](#quote), [Open a DCA
 // It spends real funds on Solana mainnet. Optional: DCA_API_KEY (sent as x-api-key), PER_BUY (base units), BUYS, START_AT.
 import { readFileSync } from 'node:fs'
 import { createKeyPairSignerFromBytes, getBase64EncodedWireTransaction, getBase64Encoder, getTransactionDecoder, signTransaction } from '@solana/kit'
-import { TOKEN_PROGRAM, ataOf, fromB64, refusals, walletChanges } from './check.mjs'
+import { TOKEN_PROGRAM, ataOf, fromB64, keeperOf, refusals, walletChanges } from './check.mjs'
 
 const API = (process.env.DCA_API ?? '').replace(/\/$/, ''), KEY = process.env.DCA_API_KEY
 if (!API || !process.env.KEYPAIR) { console.error('Set DCA_API (the API base the docs page names) and KEYPAIR (the path of your Solana key file).'); process.exit(2) }
@@ -578,13 +603,13 @@ const PER_BUY = BigInt(process.env.PER_BUY ?? 10_000_000), BUYS = Number(process
 const START_AT = Number(process.env.START_AT ?? 0) // 0: the first buy runs now
 
 const owner = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(readFileSync(process.env.KEYPAIR, 'utf8'))))
-// What the check holds every transaction to. The keeper and the fee wallet are Carbium's, named here and never taken from the API; the fee
+// What the check holds every transaction to. The keeper and the fee wallet are Carbium's, named here and never taken from the API: the keeper vouches for the DCA's own signer (keeperOf, below). The fee
 // account is that wallet's own account for the token paid with, derived here and not taken from the API. Both tokens of
 // this example are classic SPL tokens: for another pair, read each mint account for its token program (mintOf in check.mjs),
 // and paying with SOL add wsolAccount: await ataOf(owner.address, WSOL).
 const FEE_OWNER = 'cqvz12kjCQe6ck4PayVNBe3wsnbh8AXUDsUpB4RPTVV'
 const KEEPER = process.env.DCA_KEEPER ?? 'dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf' // production's keeper, unless you name another host's
-const ctx = { wallet: owner.address, keeper: KEEPER, feeOwner: FEE_OWNER, feeAccount: await ataOf(FEE_OWNER, USDC, TOKEN_PROGRAM),
+const base = { wallet: owner.address, feeOwner: FEE_OWNER, feeAccount: await ataOf(FEE_OWNER, USDC, TOKEN_PROGRAM),
   inMint: USDC, outMint: OUT, inProgram: TOKEN_PROGRAM, outProgram: TOKEN_PROGRAM, maxSlippageBps: 300, maxPriorityLamports: 1_000_000 }
 
 async function call(method, path, body) {
@@ -599,7 +624,7 @@ async function call(method, path, body) {
 
 /** Check the built transaction, sign it as the owner, check what was signed, send it with the built bytes beside it. */
 async function signAndSend(kind, built, want) {
-  const bytes = fromB64(built.txn_base64)
+  const bytes = fromB64(built.txn_base64), ctx = { ...base, signer: built.signer, keeper: await keeperOf(bytes, built.signer, KEEPER) }
   const why = refusals(kind, bytes, want, ctx)
   if (why.length) throw new Error(`not signing the ${kind}: ${why.join('; ')}`)
   const tx = await signTransaction([owner.keyPair], getTransactionDecoder().decode(getBase64Encoder().encode(built.txn_base64)))
@@ -620,7 +645,7 @@ const want = { amountPerCycle: PER_BUY, cycles: BUYS, intervalSecs: EVERY, first
 
 // 2. Build the opening, check it, sign it, send it.
 const built = await call('POST', '/open', { owner: owner.address, inputMint: USDC, outputMint: OUT, cycles: BUYS, amountPerCycle: String(PER_BUY),
-  intervalSecs: EVERY, minOutE6: String(want.minOutE6), maxSlippageBps: 50, startAt: START_AT })
+  intervalSecs: EVERY, minOutE6: String(want.minOutE6), maxSlippageBps: 50, startAt: START_AT, certified: true })
 const opened = await signAndSend('open', built, want)
 console.log('open sent', opened.signature, 'DCA', built.position)
 
@@ -628,9 +653,11 @@ console.log('open sent', opened.signature, 'DCA', built.position)
 const dca = await until('the DCA', () => call('GET', `/position/${built.position}`).then((p) => (p.closed ? null : p)))
 console.log('buys done', dca.cyclesDone, 'of', dca.cyclesTotal, '| in escrow', dca.escrow, '| bought', dca.cumOut)
 
-// 4. Close it: what is left in the escrow and the deposits return to the wallet.
+// 4. Close it: what is left in the escrow and the deposits return to the wallet. payer is the key the DCA pays back for route accounts;
+//    the program itself pays no other key than the one it recorded.
 const closing = await call('POST', '/close', { owner: owner.address, position: built.position })
-const closed = await signAndSend('close', closing, { position: built.position })
+const { middleDebt } = await call('GET', `/position/${built.position}`)
+const closed = await signAndSend('close', closing, { position: built.position, payer: middleDebt?.payer ?? null })
 await until('the close', () => call('GET', `/position/${built.position}`).then((p) => p.closed, (e) => /position_not_found/.test(e.message)))
 console.log('close sent', closed.signature)
 ```
@@ -668,6 +695,7 @@ A refusal is `{"ok": false, "err": "<code>", "detail": "<text>"}`: treat an answ
 | `send_refused`, `program_error` | 422 | The chain refused it; `detail` says why | Read `detail`, rebuild |
 | `door_busy` | 503 | The service is at its share of chain reads, quotes or sends this second, or the network refused a send | Wait the seconds in its `Retry-After` header, then retry |
 | `rpc_unavailable` | 502 | The network did not answer right now | Ask again; send the same signed transaction again |
+| `signer_unavailable` | 503 | The DCA's own signer could not be made just now. Nothing was built | Retry in a few seconds |
 | `quote_unavailable` | 502 | No price right now | Retry shortly |
 | `swap_tag_not_applied` | 502 | Buys cannot run right now, so nothing is built | Retry later |
 | `internal` | 500 | The service failed on its side | Retry; read the position before sending again |
