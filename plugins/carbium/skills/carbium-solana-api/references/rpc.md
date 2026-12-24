@@ -5,18 +5,18 @@ Contents, with the line each part starts on in this file:
 - Wire rules (follow all of them): line 23
 - How to read any answer (decision order): line 42
 - Method catalogue: line 50
-- Not served, refused or absent: line 90
-- Priority fees: getPriorityFeeEstimate, qn_estimatePriorityFees: line 102
-- Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts: line 109
-- getSupply and getLargestAccounts (aggregate cache): line 182
-- Point reads: getAccountInfo, getMultipleAccounts: line 189
-- History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress: line 195
-- Commitment and minContextSlot: line 221
-- Batching: line 226
-- Sending and simulating: line 233
-- Limits: line 243
-- Error playbook: line 258
-- JavaScript clients: line 321
+- Not served, refused or absent: line 91
+- Priority fees: getPriorityFeeEstimate, qn_estimatePriorityFees: line 103
+- Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts: line 110
+- getSupply and getLargestAccounts (aggregate cache): line 148
+- Point reads: getAccountInfo, getMultipleAccounts: line 155
+- History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress: line 161
+- Commitment and minContextSlot: line 187
+- Batching: line 192
+- Sending and simulating: line 199
+- Limits: line 209
+- Error playbook: line 224
+- JavaScript clients: line 287
 
 Endpoint: `POST https://services.carbium.sh` (port 443). One request is one JSON object, or a JSON array of up to 100 objects for a batch. Every answer is JSON-RPC 2.0, and `id` echoes yours.
 
@@ -65,7 +65,8 @@ Cells are the admission charge against your rate bucket; credits are the billing
 | sendTransaction `skipPreflight: true` | 20 | 0.25 | 1.5 | 5 | 25 |
 | sendTransaction with preflight | 70 | 0.071 | 0.428 | 1.4 | 7.1 |
 | simulateTransaction | 50 | 0.5 | 1.2 | 1.5 | 5 |
-| getProgramAccounts (provisioned program) | 500 | 0.004 | 10 | 50 | 100 |
+| getProgramAccounts (a program marked `index` in /scan-programs.txt) | 500 | 0.004 | 10 | 50 | 100 |
+| getProgramAccounts (a program marked `validator` there) | 500 | 0.004 | 0.03 | 0.074 | 0.3 |
 | getTokenAccountsByOwner getTokenAccountsByDelegate getTokenLargestAccounts | 200 | 0.01 | 25 | 125 | 250 |
 | getLargestAccounts getSupply | 200 | 0.005 | 0.005 | 100 | 250 |
 | getAsset getAssets getAssetBatch getAssetsByOwner getAssetsByGroup getAssetsByCreator getAssetsByAuthority searchAssets getNftEditions getTokenAccounts | 1 | 3 | 15 | 75 | 150 |
@@ -138,44 +139,9 @@ How to read the 501 answer: `error.data.field` names what to change, `error.data
 
 `withContext: true` returns `{context:{slot, apiVersion}, value:[{pubkey, account}]}`. Without it, the answer is a bare array.
 
-Provisioned programs (served from the index). Filter SPL Token by `dataSize: 165` plus `memcmp` owner at offset 32 or mint at offset 0.
+Programs: every one in [scan-programs.txt](https://carbium.sh/scan-programs.txt), one a line: its id, who answers it, then its name where we know it. `index` is our own index, at your plan's full scan rate; `validator` is the validator, at the low rate of its own row in the rate table. Filter SPL Token by `dataSize: 165` plus `memcmp` owner at offset 32 or mint at offset 0.
 
-```
-TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA  SPL Token
-TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb  Token-2022
-ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL  Associated Token Account
-AddressLookupTab1e1111111111111111111111111  Address Lookup Table
-675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8  Raydium AMM v4
-CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C  Raydium CPMM
-CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK  Raydium CLMM
-LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj  Raydium LaunchLab
-5quBtoiQqxF9Jv6KYKctB59NT3gtJD2Y65kdnB1Uev3h
-whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc  Orca Whirlpool
-DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1
-9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP
-6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P  Pump.fun
-pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA  PumpSwap AMM
-pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ
-Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB
-cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG  Meteora DAMM v2
-24Uqj9JCLxUeoC3hGfh5W3s9FM9uCHDS2SG3LYwBpyTi
-dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN  Meteora DBC
-2wT8Yq49kHgDzXuPxZSaeLaH1qbmGXtEyPy64bL7aD3c
-PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY  Phoenix
-REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2
-ALPHAQmeA7bjrVuccPsYPiCvsi428SNwte66Srvs4pHA
-9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp
-MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms
-HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq
-goonuddtQRrWqqn5nFyczVKaie28f3kDkHWkHtURSLE
-SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy
-SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY
-SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn
-5ocnV1qiCgaQR8Jb8xWnVbApfaygJ8tNoZfgPwsgx9kx
-voTpe3tHQ7AjQHMapgSue2HJFAh2cGsdokqN3XqmVSj
-```
-
-A scan the index does not answer gets 200 `-32010` `this method is not served from the validator on this host; only the local index answers it`, or, for a program outside the validator's own index, `<program> excluded from account secondary indexes; this RPC method unavailable for key`. Do not retry; contact support to provision the program.
+Any other program gets 200 `-32010` `program not provisioned for scan; contact support to request provisioning for this program`, reason `PROGRAM_NOT_PROVISIONED`, at no credits. Do not retry; contact support to add the program.
 
 Token scans are billed by rows (see the Credits table under Method catalogue). The extra is taken before the body is sent. If the account cannot cover it, the call gets 402 `-32002` `credits exhausted` unserved and the base charge is refunded.
 
@@ -247,9 +213,9 @@ Token scans are billed by rows (see the Credits table under Method catalogue). T
 | Index-served reads in flight per key (account reads, getSignaturesForAddress, scans, walks) | 1 | 1 | 24 | 48 |
 | Validator permit reads in flight per key | 2 | 2 | 2 | 2 |
 | Simulate / preflight send in flight per key | 1 | 1 | 1 | 1 |
-| Validator gPA (unprovisioned program) in flight per key | 1 | 1 | 1 | 1 |
+| getProgramAccounts only the validator can answer, in flight per key | 1 | 1 | 1 | 1 |
 
-Some pools (simulate, preflight sends, unprovisioned scans, getBlock, uncached history pages) are shared by all customers, so `SLOT_CAP_EXCEEDED` or `HEAVY_CLASS_LIMITED` can come at low volume: honor `retry-after-ms`, else `Retry-After`. Validator-heavy work (simulate, unprovisioned gPA) is capped at 250 cells/s per key, burst 600, and at 300 cells/s for all customers together on a node (about 6 simulations a second).
+Some pools (simulate, preflight sends, scans only the validator can answer, getBlock, uncached history pages) are shared by all customers, so `SLOT_CAP_EXCEEDED` or `HEAVY_CLASS_LIMITED` can come at low volume: honor `retry-after-ms`, else `Retry-After`. Validator-heavy work (simulate, those scans) is capped at 250 cells/s per key, burst 600, and at 300 cells/s for all customers together on a node (about 6 simulations a second).
 
 - Rate: a call over its rate that fits within 1 s waits and is served; a longer shortfall gets 429 `RATE_LIMITED`. A request larger than the whole burst always gets 429 with `retry-after-ms` 1000: split it.
 - Credits: 402 `CREDITS_EXHAUSTED` means stop, and buy or renew a plan on the dashboard. Near the end of a balance a 402 can come while the last credits sit reserved elsewhere; they return within minutes. 429 `CREDITS_PENDING` means the account has credits that are still loading (a new account's first calls, a burst, or just after a restart): wait `retry-after-ms` (1000) and resend. It costs 0 credits and is not a 402.
