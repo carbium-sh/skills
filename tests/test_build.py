@@ -619,6 +619,13 @@ class Manifests(unittest.TestCase):
         for agent in ("cursor", "grok"):
             self.assertTrue((PLUGIN / self.load(f"plugins/carbium/.{agent}-plugin/plugin.json")["logo"]).is_file())
 
+    def test_the_plugin_folder_stands_alone_for_a_catalog_that_copies_it(self):
+        interface = self.load("plugins/carbium/.codex-plugin/plugin.json")["interface"]
+        for field in ("composerIcon", "logo"):
+            self.assertTrue((PLUGIN / interface[field]).is_file())
+        for name in ("LICENSE", "SECURITY.md"):
+            self.assertEqual((PLUGIN / name).read_text(encoding="utf-8"), (ROOT / name).read_text(encoding="utf-8"))
+
     def test_one_description_says_where_each_api_lives(self):
         texts = {f"plugins/carbium/.{agent}-plugin/plugin.json": self.load(f"plugins/carbium/.{agent}-plugin/plugin.json")
                  ["description"] for agent in ("claude", "cursor", "codex")}
