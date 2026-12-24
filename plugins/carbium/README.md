@@ -9,7 +9,7 @@ server.
   minute per IP address.
 - **Quote and router.** First on Solana for quoting new coins: 99.5 percent of the quote requests in
   [OpenChainBench's public test](https://openchainbench.com/benchmarks/token-quote-coverage/solana) came back with a
-  price over 24 hours, read on 24 December 2026. One call quotes a route across 20 on-chain venue families, and one
+  price over 24 hours, read on 24 December 2026. One call quotes a route across 24 on-chain venue families, and one
   more returns an unsigned transaction for your own wallet.
 - **Carbon Stream.** Slots, accounts, transactions and blocks over Yellowstone gRPC, filtered on the server. It works
   with the common Yellowstone clients, on the DEV, BUSINESS and PRO plans.

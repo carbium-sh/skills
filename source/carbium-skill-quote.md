@@ -1,6 +1,6 @@
 ---
 name: carbium-solana-api-quote
-description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health return route quotes and unsigned transactions across 20 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
+description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health return route quotes and unsigned transactions across 24 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
 ---
 
 Auth, errors, retry and limits that every area shares: https://carbium.sh/skill.md
@@ -66,6 +66,10 @@ Wrapped SOL is `So11111111111111111111111111111111111111112`. Use it for SOL at 
 | `byreal` | Byreal CLMM |
 | `xmm` | Carbium xMM (SOL/USDC) |
 | `caracal` | Caracal stable-coin pools |
+| `saber` | Saber stable-swap pools |
+| `metadao` | MetaDAO futarchy pools |
+| `sendfun-curve` | send.fun bonding curve |
+| `sendfun-amm` | send.fun AMM |
 | `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg |
 
 Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the router serves. The router decides which labels exist: a label it does not serve answers `-32052`, and its `error.data.known_dex` lists the labels it serves.
