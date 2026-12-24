@@ -6,6 +6,7 @@
 !/scripts/
 !/LICENSE
 !/README.md
+!/SECURITY.md
 !/.claude-plugin/
 !/.cursor-plugin/
 !/.agents/

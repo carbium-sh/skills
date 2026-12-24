@@ -10,7 +10,15 @@ The `carbium` plugin gives your coding agent two of Carbium's guides as skills, 
 Each skill is its guide word for word, cut at its sections. Its `SKILL.md` holds the opening sections and a table of
 the reference files, and every other section is a file under `references/`.
 
+Get a free key at [carbium.sh](https://carbium.sh). [API docs](https://carbium.sh/docs) | [SDKs and tools](https://carbium.sh/sdk) | [Plans](https://carbium.sh/pricing.md)
+
 ## Install
+
+Any agent that reads `SKILL.md` files, with the `skills` command line:
+
+```sh
+npx skills add carbium-sh/skills
+```
 
 Claude Code, from your shell:
 
@@ -35,12 +43,6 @@ codex plugin marketplace add carbium-sh/skills
 ```
 
 Then start `codex`, enter `/plugins`, install `carbium` from the Carbium marketplace and open a new session.
-
-Other agents that read `SKILL.md` files, with the `skills` command line:
-
-```sh
-npx skills add carbium-sh/skills
-```
 
 ## Update
 
@@ -105,6 +107,15 @@ Before it finishes, the build checks that every line of a guide lands in one fil
 within its size limit, that every path and link resolves, every `#` link to a heading somewhere in the skill, and that
 a second run writes the same bytes. CI rebuilds the skills
 from the committed copies and fails if the result differs from what is committed.
+
+## More from Carbium
+
+| | |
+|---|---|
+| [Cookbook](https://github.com/carbium-sh/cookbook) | One task per recipe, in TypeScript, Python, Rust and Go |
+| [Starters](https://github.com/carbium-sh/starters) | Six projects: `npm create carbium-app@latest my-app` |
+| [MCP server](https://carbium.sh/sdk/mcp) | `npx -y @carbium/mcp` |
+| [API docs](https://carbium.sh/docs) | Every method with its limits and errors |
 
 ## License
 
