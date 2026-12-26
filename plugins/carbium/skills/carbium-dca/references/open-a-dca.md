@@ -32,13 +32,13 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 |---|---|---|
 | `owner` | yes | The wallet that owns and signs |
 | `inputMint`, `outputMint` | yes | The token you spend and the token you buy ([Tokens](#tokens)) |
-| `cycles` | yes | Number of buys, 1 to 1,000,000 with `certified`, else up to `limits.maxCycles` |
+| `cycles` | yes | Number of buys, 1 to 1,000,000 |
 | `amountPerCycle` | yes, or `totalAmount` | One buy in input base units. `totalAmount` is split evenly in its place, rounded down: the remainder is not scheduled |
 | `intervalSecs` | yes, or `frequency` | Seconds between buys, up to one year. `frequency` is one of `hourly`, `daily`, `weekly`, `biweekly`, `monthly` |
 | `maxPrice` | no, or `minOutE6` | Your max price, in input tokens per whole output token: no buy runs above it ([Max price steps](#max-price-steps)) |
 | `maxSlippageBps` | no | Default 50, at most 300 |
 | `startAt` | no | Unix seconds of the first buy, up to 30 days ahead. 0 or absent: now |
-| `certified` | no | `true`: the DCA gets a signer of its own, named in the answer's `signer`. Send it once your check is a `check.mjs` that has `keeperOf` ([A signer for each DCA](#a-signer-for-each-dca)) |
+| `certified` | no | `true` or `false`, accepted and changes nothing: every new DCA gets [a signer of its own](#a-signer-for-each-dca) |
 | `index` | no | Which of the owner's DCAs for this output token, 0 to 255. Absent: the first of 0 to 15 that is free when the build runs |
 
 #### What a build answers
@@ -49,8 +49,8 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 | `blockhash`, `last_valid_block_height` | Its blockhash and the last block height at which it can land |
 | `position` | The DCA's address |
 | `index`, `escrowAccount`, `authority` | `/open`: the index used, the escrow's address and the DCA's own authority |
-| `signer` | `/open` with `certified`, and an `/update` that leaves such a DCA running: `address`, the DCA's own signer, and `certificate`, the keeper's signature for it in base64 |
-| `cost` | Lamports. `feeLamports` on every build. `/open` adds `signerDeposit` (with `certified`), `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
+| `signer` | `/open`, and an `/update` that leaves a DCA with a signer of its own running: `address`, the DCA's own signer, and `certificate`, the keeper's signature for it in base64 |
+| `cost` | Lamports. `feeLamports` on every build. `/open` adds `signerDeposit`, `lamportsLocked`, `feeAccountRent`, `middleAccountsRent`, `wrapLamports` and `requiredLamports`, the least SOL the wallet must hold for this opening. `/close` adds `middleShortfall` ([Fees and deposits](#fees-and-deposits)) |
 | `cost.wrapLamports` | Paying with SOL: the schedule plus the fee, plus the rent of a wrapped SOL account when the wallet has none. Else `"0"` |
 | `summary` | Its addresses, mints, token programs and amounts are facts to compare with your request. `instructions` is a list of labels whose wording can change. A close adds `middleDebt` |
 | `plan` | `/open`: what the transaction does, in fields |
@@ -64,7 +64,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 - It may close that account back to the wallet after the DCA's instructions. The service leaves it open when the wallet already had one.
 - It has exactly one `open` and one keeper setting, for your owner, tokens, amount, number of buys, interval, start and max price. With `want.minOutE6` at `0n`, only an open with no max price passes.
 - The key it hands the DCA to is the signer Carbium's keeper vouches for, for this owner and this DCA, or the keeper itself when the answer has no `signer`. Any other key is refused.
-- With a signer of its own it has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy. Without one it has none.
+- It has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy.
 - The fee rate it names is the `feeBps` you were quoted, at most 50 bps. The program itself takes no opening under 5, or under 0 between two dollar stablecoins. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
 
 #### Run many DCAs
@@ -124,19 +124,18 @@ The owner pays each of these except the router fee, which comes out of the buy.
 
 #### A signer for each DCA
 
-Every new DCA opened on https://dex.carbium.io, or with `"certified": true`, has a signer made for it alone. No other DCA uses it.
+Every new DCA has a signer made for it alone, opened on https://dex.carbium.io or through the API. No other DCA uses it.
 
 - The opening puts a SOL deposit on it, larger with the number of buys ([Fees and deposits](#fees-and-deposits)). The signer pays the network fee of each buy from that deposit.
 - What is left goes back to the owner's wallet by itself when the DCA ends: after its last buy, a withdrawal of everything, or a close. If the DCA still owes the signer for a route account, it goes back after the close.
 - `crank` in a DCA's read is this signer while the DCA runs. The DCA program, Carbium's fee wallet and the schedule are public as before, so a DCA can still be recognised as a Carbium DCA.
-- An older DCA, or one opened without `certified`, has no signer of its own: Carbium's keeper sends its buys and pays their network fee, and there is no deposit. Paid with SOL, such a DCA cannot buy a coin traded on PumpSwap or the pump.fun curve: Pump charges its buyer a one-time account rent, which only a DCA's own signer pays.
+- An older DCA without a signer of its own still runs on Carbium's keeper, which sends its buys and pays their network fee.
 
-To give your own integration's DCAs a signer of their own:
+In your own integration:
 
-1. Download `check.mjs` again. The new one has `keeperOf`.
-2. Send `"certified": true` with `POST /open`.
-3. Pass the answer's `signer` to `keeperOf`, for an opening and for an update, and use what it gives as `ctx.keeper`, with the same `signer` in `ctx` ([Check, sign and send](#check-sign-and-send)).
-4. For a close, take `payer` from the DCA's own account ([Close: the check](#close-the-check)).
+1. Take [`check.mjs`](https://carbium.io/docs/dca/check.mjs) from this page. It has `keeperOf`.
+2. Pass the answer's `signer` to `keeperOf`, for an opening and for an update, and use what it gives as `ctx.keeper`, with the same `signer` in `ctx` ([Check, sign and send](#check-sign-and-send)).
+3. For a close, take `payer` from the DCA's own account ([Close: the check](#close-the-check)).
 
-With the old `check.mjs`, change nothing: leave `certified` out, and your openings go on with Carbium's keeper, which then pays the network fee of each buy. The old check refuses a DCA with its own signer, also when you resume one that was opened elsewhere, or close one that owes its signer for a route account.
+An older `check.mjs`, one without `keeperOf`, refuses every new opening. It also refuses to resume a DCA that has its own signer, or to close one that owes its signer for a route account.
 

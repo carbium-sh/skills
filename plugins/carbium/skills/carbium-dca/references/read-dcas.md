@@ -42,7 +42,7 @@ Check: when a buy does not run, `cyclesDone` and `nextTs` stay, `status` is `wai
 | `minOutE6`, `maxSlippageBps` | string, number | The max price as the program stores it (`"0"`: no max price), and the slippage limit |
 | `cumIn`, `cumOut` | string | Spent so far in input base units, bought so far in output base units |
 | `escrow` | string or null | What is left in the escrow, in input base units |
-| `crank` | string | The key that sends the buys besides the owner: the DCA's own signer while it runs (Carbium's keeper for one opened without `certified`), the owner alone while it is paused |
+| `crank` | string | The key that sends the buys besides the owner: the DCA's own signer while it runs (Carbium's keeper for an older DCA without one), the owner alone while it is paused |
 | `active` | boolean | False once the last buy ran or a full withdrawal emptied it |
 | `status`, `statusCode` | string | The DCA's state and why ([Status](#status)) |
 | `statusDetail` | string or null | The reason in words; the wording can change |

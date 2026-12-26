@@ -151,11 +151,10 @@ A higher rate counts that key on its own, outside the shared 500, lifts `GET /hi
 |---|---|---|---|
 | Smallest buy | Worth 0.01 USDC | The same | The same |
 | Shortest interval | 30 seconds | The same | 10 seconds |
-| Buys in one DCA with a signer of its own | 1,000,000 | The same | The same |
-| Buys in one DCA without one | 1,000 | 5,000 | 65,535 |
+| Buys in one DCA | 1,000,000 | The same | The same |
 | Running DCAs | 10 for one wallet | 30 | 100 |
 
-`limits` in the quote answers these for a wallet, with the smallest buy in the token you pay with as `limits.minAmountPerCycle`. A DCA opened with `certified` has [a signer of its own](#a-signer-for-each-dca). PLUS and PRO hold for the wallets that signed for an account with an approved key, whatever key the call carries, and for no other wallet. Their cap on running DCAs counts all those wallets together. Carbium can set other values for an account.
+`limits` in the quote answers these for a wallet, with the smallest buy in the token you pay with as `limits.minAmountPerCycle`. Every new DCA has [a signer of its own](#a-signer-for-each-dca). PLUS and PRO hold for the wallets that signed for an account with an approved key, whatever key the call carries, and for no other wallet. Their cap on running DCAs counts all those wallets together. Carbium can set other values for an account.
 
 ## Reference files
 
