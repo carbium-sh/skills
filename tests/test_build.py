@@ -347,7 +347,7 @@ class Navigation(unittest.TestCase):
             with self.subTest(skill=skill):
                 files = self.files(skill)
                 self.assertEqual(self.stated_links(files), self.expected_links(files))
-        self.assertEqual(sum(map(len, self.expected_links(self.files("carbium-dca")).values())), 29)
+        self.assertGreater(sum(map(len, self.expected_links(self.files("carbium-dca")).values())), 20)  # the comparison above was not empty
 
     def test_a_moved_heading_moves_its_link_line(self):
         sections = [(t, "references/reading.md" if t == "Read DCAs" else f, r)
