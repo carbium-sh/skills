@@ -95,7 +95,7 @@ if (account.owner !== DCA_PROGRAM) throw new Error('not a DCA')
 const p = positionOf(account.data)   // null when the data is not shaped like a DCA's
 ```
 
-The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps`, `owed`, the lamports a close pays back for route accounts, and `payer`, the key that paid for them (null when nothing is owed). The DCA is paused when `crank` equals `owner`.
+The answer: `owner`, `inMint`, `outMint`, `crank`, `minOutE6`, `maxSlippageBps`, `cyclesTotal` and `cyclesDone`, the buys it was opened with and those made, `owed`, the lamports a close pays back for route accounts, and `payer`, the key that paid for them (null when nothing is owed). The DCA is paused when `crank` equals `owner`.
 
 Check: a DCA is an account of 228 bytes owned by the program, at the address derived from the seeds `"dca-pos"`, owner, output mint and one index byte. Its escrow is the input token account of the address derived from `"dca-auth"` and the DCA's address. The published interface gives every field; `crank` is its `crank_authority`.
 

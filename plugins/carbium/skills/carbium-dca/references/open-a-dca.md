@@ -32,7 +32,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 |---|---|---|
 | `owner` | yes | The wallet that owns and signs |
 | `inputMint`, `outputMint` | yes | The token you spend and the token you buy ([Tokens](#tokens)) |
-| `cycles` | yes | Number of buys, 1 to 65,535 |
+| `cycles` | yes | Number of buys, 1 to 1,000,000 with `certified`, else up to `limits.maxCycles` |
 | `amountPerCycle` | yes, or `totalAmount` | One buy in input base units. `totalAmount` is split evenly in its place, rounded down: the remainder is not scheduled |
 | `intervalSecs` | yes, or `frequency` | Seconds between buys, up to one year. `frequency` is one of `hourly`, `daily`, `weekly`, `biweekly`, `monthly` |
 | `maxPrice` | no, or `minOutE6` | Your max price, in input tokens per whole output token: no buy runs above it ([Max price steps](#max-price-steps)) |
@@ -65,7 +65,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 - It has exactly one `open` and one keeper setting, for your owner, tokens, amount, number of buys, interval, start and max price. With `want.minOutE6` at `0n`, only an open with no max price passes.
 - The key it hands the DCA to is the signer Carbium's keeper vouches for, for this owner and this DCA, or the keeper itself when the answer has no `signer`. Any other key is refused.
 - With a signer of its own it has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy. Without one it has none.
-- The fee rate it names is the `feeBps` you were quoted, inside 5 to 50 bps as the program also requires. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
+- The fee rate it names is the `feeBps` you were quoted, at most 50 bps. The program itself takes no opening under 5, or under 0 between two dollar stablecoins. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
 
 #### Run many DCAs
 
@@ -107,10 +107,10 @@ The owner pays each of these except the router fee, which comes out of the buy.
 
 | What | How much | Comes back |
 |---|---|---|
-| Opening fee | 5 bps (0.05%) of the whole schedule, in the input token, on top of the schedule | No, even when you close early |
+| Opening fee | 5 bps (0.05%) of the whole schedule, in the input token, on top of the schedule. 0 between two dollar stablecoins: USDC, USDT, PYUSD, USDG, USD1, USDS | No, even when you close early |
 | Router fee | 5 bps of each buy | No |
 | Network fee | 5,000 lamports for each transaction the owner signs | No |
-| Signer deposit | `cost.signerDeposit`: about 0.003 SOL, 0.008 SOL for 1,000 buys. It pays the network fee of each buy, 0.000005 SOL | What is left, when the DCA ends |
+| Signer deposit | `cost.signerDeposit`: about 0.003 SOL, 0.008 SOL for 1,000 buys, 0.33 SOL for 65,535, 5.01 SOL for 1,000,000. It pays the network fee of each buy, 0.000005 SOL | What is left, when the DCA ends |
 | Deposits | About 0.008 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |
 | Carbium's fee account | `cost.feeAccountRent`: about 0.0008 SOL for a classic token, more for a Token-2022 token with extensions, 0 when the account exists | No |
 | Route accounts | `cost.middleAccountsRent`: about 0.0008 SOL each for up to two at opening, 0 for a direct route | At close, for the empty ones |
@@ -126,10 +126,10 @@ The owner pays each of these except the router fee, which comes out of the buy.
 
 Every new DCA opened on https://dex.carbium.io, or with `"certified": true`, has a signer made for it alone. No other DCA uses it.
 
-- The opening puts a small SOL deposit on it. The signer pays the network fee of each buy from that deposit.
+- The opening puts a SOL deposit on it, larger with the number of buys ([Fees and deposits](#fees-and-deposits)). The signer pays the network fee of each buy from that deposit.
 - What is left goes back to the owner's wallet by itself when the DCA ends: after its last buy, a withdrawal of everything, or a close. If the DCA still owes the signer for a route account, it goes back after the close.
 - `crank` in a DCA's read is this signer while the DCA runs. The DCA program, Carbium's fee wallet and the schedule are public as before, so a DCA can still be recognised as a Carbium DCA.
-- An older DCA, or one opened without `certified`, has no signer of its own: Carbium's keeper sends its buys and pays their network fee, and there is no deposit.
+- An older DCA, or one opened without `certified`, has no signer of its own: Carbium's keeper sends its buys and pays their network fee, and there is no deposit. Paid with SOL, such a DCA cannot buy a coin traded on PumpSwap or the pump.fun curve: Pump charges its buyer a one-time account rent, which only a DCA's own signer pays.
 
 To give your own integration's DCAs a signer of their own:
 

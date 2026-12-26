@@ -14,7 +14,7 @@ A DCA buys one token with another in equal parts on a schedule. The API builds e
 | Access | No sign-up and no key |
 | Network | Solana mainnet, real funds |
 | Tokens | Classic SPL tokens, Token-2022 tokens, and SOL at either end |
-| Fees | 5 bps of the whole schedule at opening, 5 bps of each buy |
+| Fees | 5 bps of the whole schedule at opening, nothing between two dollar stablecoins, and 5 bps of each buy ([Fees and deposits](#fees-and-deposits)) |
 
 #### Who can do what
 
@@ -150,11 +150,12 @@ A higher rate counts that key on its own, outside the shared 500, lifts `GET /hi
 | Limit | Any wallet | PLUS | PRO |
 |---|---|---|---|
 | Smallest buy | Worth 0.01 USDC | The same | The same |
-| Shortest interval | 60 seconds | 30 seconds | 10 seconds |
-| Buys in one DCA | 1,000 | 5,000 | 65,535 |
+| Shortest interval | 30 seconds | The same | 10 seconds |
+| Buys in one DCA with a signer of its own | 1,000,000 | The same | The same |
+| Buys in one DCA without one | 1,000 | 5,000 | 65,535 |
 | Running DCAs | 10 for one wallet | 30 | 100 |
 
-`limits` in the quote answers these for a wallet, with the smallest buy in the token you pay with as `limits.minAmountPerCycle`. PLUS and PRO hold for the wallets that signed for an account with an approved key, whatever key the call carries, and for no other wallet. Their cap on running DCAs counts all those wallets together. Carbium can set other values for an account.
+`limits` in the quote answers these for a wallet, with the smallest buy in the token you pay with as `limits.minAmountPerCycle`. A DCA opened with `certified` has [a signer of its own](#a-signer-for-each-dca). PLUS and PRO hold for the wallets that signed for an account with an approved key, whatever key the call carries, and for no other wallet. Their cap on running DCAs counts all those wallets together. Carbium can set other values for an account.
 
 ## Reference files
 
@@ -169,7 +170,7 @@ Every other section of the guide is its own file under `references/`. Open the o
 | Change or close a DCA | [references/change-or-close-a-dca.md](references/change-or-close-a-dca.md) | POST /update; Update: fields; Update: the check; POST /withdraw; Withdraw: the check; Partial withdrawal; POST /close; Close: the check |
 | Full example | [references/full-example.md](references/full-example.md) | example.mjs |
 
-Links from this file to other files: #quote is in references/quote.md; #open-a-dca is in references/open-a-dca.md; #check-sign-and-send and #send-fields are in references/check-sign-and-send.md; #get-positions, #get-position-address and #get-history are in references/read-dcas.md; #post-update, #post-withdraw and #post-close are in references/change-or-close-a-dca.md.
+Links from this file to other files: #quote is in references/quote.md; #fees-and-deposits, #open-a-dca and #a-signer-for-each-dca are in references/open-a-dca.md; #check-sign-and-send and #send-fields are in references/check-sign-and-send.md; #get-positions, #get-position-address and #get-history are in references/read-dcas.md; #post-update, #post-withdraw and #post-close are in references/change-or-close-a-dca.md.
 
 Files the guide's code fetches: `check.mjs` and `example.mjs`, in references/full-example.md under "Full example".
 
