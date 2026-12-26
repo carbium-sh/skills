@@ -159,7 +159,7 @@ The socket is fed from the API's own stream, not a full validator pubsub. **Tran
   - Vote accounts holding more than 1,000,000 SOL.
 
   For any other account (a smaller vote account, a Meteora DLMM position or bin array, an account of a program that is not in the list) the subscribe is acked, **no notification arrives**, and its 1 credit is refunded at close.
-- To watch a wallet's SOL balance, `accountSubscribe` the wallet and read `value.lamports`. Its token accounts are separate accounts: subscribe each one. To see its transactions, use `logsSubscribe` with `{"mentions":["<wallet>"]}`.
+- To watch a wallet's SOL balance, `accountSubscribe` the wallet and read `value.lamports`. Its token accounts are separate accounts: subscribe each one. To see the transactions that name it, use `logsSubscribe` with `{"mentions":["<wallet>"]}`, and one more for each token account whose payments you follow: a token payment names the recipient's token account.
 - Some programs send large accounts: a Deriverse order book is about 800 KB, 1.1 MB as base64, several times a second. Send a `dataSlice` with only the bytes you need, or read fast enough to keep under the outbound queue's byte bound (Limits).
 
 ### blockSubscribe
