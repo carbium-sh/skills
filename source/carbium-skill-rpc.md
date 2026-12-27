@@ -101,7 +101,7 @@ Single requests only. Both answer in micro-lamports per compute unit, from what 
 Rules:
 - Send scans as single requests. In a batch they get 400 `-32600` `scan index method is not batchable; send it as a single request` (`SCAN_NOT_BATCHABLE`).
 - In getProgramAccounts and the two token account scans, always set `encoding` to `base64`, `base64+zstd` or `jsonParsed`. With base58, any account over 128 bytes (every 165-byte token account, for example) gets 200 `-32600` `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.`
-- A getProgramAccounts or token account scan result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging.
+- A getProgramAccounts or token account scan result holds at most 10,000 accounts. Over that, the answer is 200 `-32012` `result exceeds this tier's 10000-account cap. 10000 is the page ceiling, not the program's total ...`. Narrow with `dataSize`/`memcmp` filters (gPA) or a `mint` filter (token scans). `dataSlice` does not reduce the row count. There is no paging. A scan that runs out of time first answers 200 `-32012` `scan stopped at its time limit: ...`: nobody counted its accounts, so narrow it the same way.
 - Program index lag: 429 `-32010` `scan index temporarily unavailable, retry`, reason `CHOT_INDEX_UNAVAILABLE`, `retryable: true`, `Retry-After` (no `retry-after-ms`). Back off (see the wrapper below) for at most 4 attempts, then surface the error.
 
 Accepted config keys (on the first three, any other key is dropped silently, as agave does, but for `sortResults` on getProgramAccounts, below):
@@ -128,7 +128,7 @@ How to read the 501 answer: `error.data.field` names what to change, `error.data
 
 `withContext: true` returns `{context:{slot, apiVersion}, value:[{pubkey, account}]}`. Without it, the answer is a bare array.
 
-Programs: every one in [scan-programs.txt](https://carbium.sh/scan-programs.txt), one a line: its id, who answers it, then its name where we know it. `index` is our own index, at your plan's full scan rate; `validator` is the validator, at the low rate of its own row in the rate table. Filter SPL Token by `dataSize: 165` plus `memcmp` owner at offset 32 or mint at offset 0.
+Programs: every one in [scan-programs.txt](https://carbium.sh/scan-programs.txt), one a line: its id, who answers it, then its name where we know it. `index` is our own index, at your plan's full scan rate; `validator` is the validator, at the low rate of its own row in the rate table. Filter SPL Token and Token-2022 by a 32-byte `memcmp` of the owner at offset 32, of the mint at offset 0, or both, and add any other filter beside them. `dataSize: 165` is optional there: it leaves out the Token-2022 accounts that carry extensions.
 
 Any other program gets 200 `-32010` `program not provisioned for scan; contact support to request provisioning for this program`, reason `PROGRAM_NOT_PROVISIONED`, at no credits. Do not retry; contact support to add the program.
 
@@ -256,6 +256,7 @@ Transport and API answers (no `data.reason`):
 | 425 | -32600 | `early data not permitted for non-idempotent method` | Resend after the TLS handshake. |
 | 200 | -32012 | `result exceeds this tier's 10000-account cap. ...` | Narrow the filters. Never retry unchanged. |
 | 200 | -32012 | `scan too large: ...` | The answer is over 32 MiB, or the accounts it matches hold over 128 MiB. Add a filter or a `dataSlice`. Never retry unchanged. |
+| 200 | -32012 | `scan stopped at its time limit: ...` | On a token program filter by the owner, the mint or both, elsewhere by a `dataSize` or a `memcmp`. Never retry unchanged. |
 | 200 | -32016 | `Minimum context slot has not been reached` + `data.contextSlot` | Wait, or lower minContextSlot. |
 | 200 | -32600 | `Encoded binary (base 58) data should be less than 128 bytes, please use Base64 encoding.` | Use base64. |
 
