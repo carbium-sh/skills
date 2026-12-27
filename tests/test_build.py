@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "build-skills.py"
 SOURCE = ROOT / "source" / "carbium-skill.md"
 DCA_SOURCE = ROOT / "source" / "carbium-dca-skill.md"
+DCA_CHECK = ROOT / "source" / "carbium-dca-skill-check.mjs"
 PLUGIN = ROOT / "plugins" / "carbium"
 SKILLS = PLUGIN / "skills"
 MAIN = "carbium-solana-api"
@@ -74,6 +75,7 @@ def build_with(guide=None, before=None, source=SOURCE, areas=None, **settings):
         with tempfile.TemporaryDirectory() as tmp:
             if guide is not None or areas:
                 source = Path(tmp) / "skill.md"
+                (Path(tmp) / "skill-check.mjs").write_bytes(DCA_CHECK.read_bytes())
                 source.write_text(GUIDE if guide is None else guide, encoding="utf-8")
                 for area in AREAS:
                     text = (areas or {}).get(area, area_text(area))
@@ -276,7 +278,6 @@ class Split(unittest.TestCase):
         error, _ = build_with(assemble=changing("SKILL.md", lambda rows: rows.append("[Key states](references/rpc.md)")))
         self.assertIn("'Key states' is not a heading in references/rpc.md", error)
 
-
     def test_a_path_to_a_file_the_skill_lacks_fails_the_build(self):
         def misname(rows):
             n = rows.index("The Batching part of this section is in `references/batching.md`.")
@@ -297,6 +298,77 @@ class Split(unittest.TestCase):
         guide = DCA_SOURCE.read_text(encoding="utf-8").replace("\n#### Timing\n", "\n#### Timings\n")
         error, _ = build_with(guide)
         self.assertIn("#timing names no heading in the skill", error)
+
+
+class Declared(unittest.TestCase):
+    """The changes the build makes to a guide: EDITS, PINS, local links and the DCA scripts."""
+
+    def test_an_edit_the_guide_lost_or_has_twice_fails_the_build(self):
+        old = "-H 'x-api-key: <YOUR_KEY>'"
+        for text, times in ((GUIDE.replace(old, "-H 'x-api-key: KEY'"), 0), (GUIDE.replace(old, f"{old} {old}"), 2)):
+            with self.subTest(times=times):
+                error, _ = build_with(text)
+                self.assertIn(f"EDITS: the guide has this text {times} times, not 1", error)
+                self.assertIn(repr(old), error)
+
+    def test_an_unknown_package_or_another_major_fails_the_build(self):
+        for line, why in (("Run `npm i ws left-pad`.", "PINS: no version for 'left-pad'"),
+                          ("Run `npx -y other-mcp --flag`.", "PINS: no version for 'other-mcp'"),
+                          ("Run `npm i ws@9`.", "PINS: ws is 8.23.4, the guide installs 9")):
+            with self.subTest(line=line):
+                self.assertIn(why, build_with(insert(GUIDE, "## Products", [line]))[0])
+
+    def test_an_install_line_gets_exact_versions_and_keeps_one_it_has(self):
+        error, files = build_with(insert(GUIDE, "## Products", ["`npm i left-pad@1.3.0 ws` and `npx -y @carbium/mcp serve`"]))
+        self.assertEqual(error, "")
+        self.assertIn("`npm i left-pad@1.3.0 ws@8.23.4` and `npx -y @carbium/mcp@0.1.15 serve`".encode(), files["SKILL.md"])
+
+    def test_a_new_version_in_pins_needs_no_other_edit_of_the_script(self):
+        error, files = build_with(PINS={**build.PINS, "@carbium/sdk": "9.9.9"})
+        self.assertEqual(error, "")
+        self.assertIn(b"@carbium/sdk@9.9.9`)\n", files["references/quote-and-swap-recipe.md"].split(b"\n\n")[0] + b"\n")
+
+    def test_an_account_link_with_another_text_fails_the_build(self):
+        error, _ = build_with(insert(GUIDE, "## Products", ["See [billing](https://carbium.sh/skill/account.md)."]))
+        self.assertIn("areas has no file for the link '[billing](https://carbium.sh/skill/account.md)' in SKILL.md", error)
+
+    def test_an_account_link_names_the_file_that_holds_the_part(self):
+        files = build_with()[1]
+        self.assertIn(b"Key states (`references/cross-plane.md`)", files["references/rpc.md"])
+        self.assertIn(b'["Cross-plane"](references/cross-plane.md)', files["SKILL.md"])
+        self.assertIn(b"### Key states", files["references/cross-plane.md"])
+        self.assertIn(b'with only a Solana keypair" in [Account](references/account-and-billing.md)', files["SKILL.md"])
+        self.assertIn(b"### Agents: onboard yourself with only a Solana keypair", files["references/account-and-billing.md"])
+
+    def test_a_built_file_that_reaches_past_the_commit_fails_the_build(self):
+        for line, what in (("Read https://carbium.sh/skill/rpc.md first.", "the address of a live guide"),
+                           ("Read https://carbium.io/docs/dca/skill.md first.", "the address of a live guide"),
+                           ("Read https://carbium.sh/sdk/mcp.md first.", "the address of a live guide"),
+                           ("curl -fsSLO https://example.com/a.mjs", "a curl that saves a file"),
+                           ("curl https://example.com/a.mjs > a.mjs", "a curl that saves a file"),
+                           ("npm i -D ws", "an install without an exact version"),
+                           ("pnpm add ws", "an install without an exact version"),
+                           ("npx skills add x", "an install without an exact version"),
+                           ("yarn add ws@8.23.4 left-pad", "an install without an exact version")):
+            with self.subTest(line=line):
+                self.assertIn(f"holds {what}: ", build_with(insert(GUIDE, "## Products", [line]))[0])
+        self.assertEqual(build_with(insert(GUIDE, "## Products", ["curl -s https://example.com -H \"a: <b>\" -d '{\"a\":<b>}'"]))[0], "")
+
+    def test_a_built_script_that_reaches_past_the_commit_fails_the_build(self):
+        guide = DCA_SOURCE.read_text(encoding="utf-8").replace("\nimport { readFileSync }", "\n// https://carbium.io/docs/dca/x\nimport { readFileSync }", 1)
+        self.assertIn("carbium-dca/scripts/example.mjs:6: holds the address of a live guide", build_with(guide)[0])
+
+    def test_the_check_script_is_its_source_byte_for_byte(self):
+        self.assertEqual((SKILLS / "carbium-dca" / "scripts" / "check.mjs").read_bytes(), DCA_CHECK.read_bytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "skill.md"
+            source.write_bytes(DCA_SOURCE.read_bytes())
+            self.assertIn("skill-check.mjs: missing; it is the copy of https://carbium.io/docs/dca/check.mjs", build_with(source=source)[0])
+
+    def test_the_example_script_is_the_block_in_the_full_example(self):
+        text = (SKILLS / "carbium-dca" / "references" / "full-example.md").read_text(encoding="utf-8")
+        block = text.split("\n#### example.mjs\n", 1)[1].split("\n```js\n", 1)[1].split("\n```\n", 1)[0] + "\n"
+        self.assertEqual((SKILLS / "carbium-dca" / "scripts" / "example.mjs").read_text(encoding="utf-8"), block)
 
 
 def headings_of(rows):
@@ -357,19 +429,11 @@ class Navigation(unittest.TestCase):
         self.assertEqual(self.stated_links(files), self.expected_links(files))
         self.assertEqual(self.stated_links(files)["references/check-sign-and-send.md"]["timing"], "references/reading.md")
 
-    def test_the_index_names_the_files_the_guide_code_fetches(self):
-        line = 'Files the guide\'s code fetches: `check.mjs` and `example.mjs`, in references/full-example.md under "Full example".'
-        self.assertIn(line, self.files("carbium-dca")["SKILL.md"])
-        guide = DCA_SOURCE.read_text(encoding="utf-8").replace("/docs/dca/example.mjs", "/docs/dca/demo.mjs")
-        error, files = build_with(guide)
-        self.assertIn(line.replace("example.mjs", "demo.mjs").encode(), files["SKILL.md"])
-        self.assertNotIn(b"Files the guide's code fetches", self.files(MAIN) and build_with()[1]["SKILL.md"])
-
     def test_every_part_of_a_reference_is_in_its_row(self):
         for skill in (MAIN, "carbium-dca"):
             files = self.files(skill)
             for rel, rows in files.items():
-                if rel == "SKILL.md":
+                if not rel.startswith("references/"):
                     continue
                 with self.subTest(file=f"{skill}/{rel}"):
                     top = len(rows[0]) - len(rows[0].lstrip("#"))
@@ -404,7 +468,7 @@ class Navigation(unittest.TestCase):
 
 CONTENTS_ITEM = re.compile(r"^(?:  )*- .+: line \d+$")
 MARKER = re.compile(r"^The .+ part of this section is in `references/[a-z0-9-]+\.md`\.$")
-NAVIGATION = re.compile(r"^(Links from this file to other files|Files the guide's code fetches): .+\.$")
+NAVIGATION = re.compile(r"^Links from this file to other files: .+\.$")
 
 
 def guide_lines(skill):
@@ -462,19 +526,84 @@ def lands_once(guide, files):
     return problems
 
 
+FILE_AREA = {
+    "references/rpc.md": "rpc", "references/das.md": "das", "references/quote-and-swap.md": "quote",
+    "references/carbon-stream.md": "stream", "references/websocket.md": "websocket", "references/webhooks.md": "webhooks",
+    "references/account-and-billing.md": "account", "references/cross-plane.md": "account", "SKILL.md": "",
+}
+LOCAL = r"(references/[a-z-]+\.md|SKILL\.md)"
+
+
+def neutral(row):
+    """A line with what the build may change by itself written one way for guide and plugin: a link to a file of the
+    guide as "text <area>", a package without its version."""
+    row = re.sub(r'(Key states|"Cross-plane") in \[Account\]\(https://carbium\.sh/skill/account\.md\)', r"\1 <account>", row)
+    row = re.sub(r"\[([^\]]*)\]\(https://carbium\.sh/skill/?([a-z]*)\.md\)", r"\1 <\2>", row)
+    row = re.sub(rf"\[([^\]]*)\]\({LOCAL}\)", lambda m: f"{m[1]} <{FILE_AREA[m[2]]}>", row)
+    row = re.sub(rf" \(`{LOCAL}`\)", lambda m: f" <{FILE_AREA[m[1]]}>", row)
+    return re.sub(r"(?<=\w)@\d+(\.\d+\.\d+)?\b", "", row)
+
+
+def edited(guide, edits):
+    """The guide with the edits made, and the lines they touch: those of the guide, those of the result."""
+    spots = sorted((m.start(), old, new) for old, new, *_ in edits for m in re.finditer(re.escape(old), guide))
+    out, at, before, after = "", 0, set(), set()
+    for start, old, new in spots:
+        out += guide[at:start]
+        first, tail = len(out), guide[start + len(old):].split("\n", 1)[0]
+        before |= set((guide[guide.rfind("\n", 0, start) + 1:start] + old + tail).split("\n"))
+        out, at = out + new, start + len(old)
+        after |= set((out[out.rfind("\n", 0, first) + 1:] + tail).split("\n"))
+    return out + guide[at:], before, after
+
+
+def unversioned(row):
+    """True when the line installs or starts a package without an exact version."""
+    words = " ".join(re.findall(r"(?:npm i|npx -y)((?: @?[a-z][\w./@-]*)+)", row)).split()
+    return any(not re.search(r"@\d+\.\d+\.\d+$", word) for word in words)
+
+
+def undeclared(guide, files, edits):
+    """The lines gone from the guide, and the lines new in the plugin, that no declared change accounts for."""
+    body = guide[:-1].split("\n")
+    want, got = Counter(body[body.index("---", 1) + 1:]), Counter(row for rows in files.values() for row in rows)
+    _, before, after = edited(guide, edits)
+    gone = [f"gone: {row[:60]!r}" for row in want - got
+            if not (unversioned(row) or "](https://carbium.sh/skill" in row or row in before)]
+    return gone + [f"new: {row[:60]!r}" for row in got - want
+                   if not (re.search(r"@\d+\.\d+\.\d+", row) or re.search(LOCAL, row) or row in after)]
+
+
+def changes(skill, files):
+    """Every problem of a skill's files against its guide: a line no declared change accounts for, and, with the
+    edits made and versions and link targets written one way, any line that is not in one file, in order."""
+    guide = joined_guide() if skill == MAIN else DCA_SOURCE.read_text(encoding="utf-8")
+    text = "\n".join(map(neutral, edited(guide, build.EDITS[skill])[0].split("\n")))
+    return undeclared(guide, files, build.EDITS[skill]) + \
+        lands_once(text, {rel: [neutral(row) for row in rows] for rel, rows in files.items()})
+
+
 class WordForWord(unittest.TestCase):
-    def test_every_body_line_is_in_one_file_unchanged(self):
-        for skill, text in ((MAIN, joined_guide()), ("carbium-dca", DCA_SOURCE.read_text(encoding="utf-8"))):
+    def test_every_body_line_is_in_one_file_with_only_the_declared_changes(self):
+        for skill in (MAIN, "carbium-dca"):
             with self.subTest(skill=skill):
-                self.assertEqual(lands_once(text, guide_lines(skill)), [])
+                self.assertEqual(changes(skill, guide_lines(skill)), [])
 
     def test_a_planted_reword_is_caught(self):
+        # one line the build leaves as it is, one with a local link, one with a version, one inside an edit
+        for rel, old, new in (("references/rpc.md", "validator", "upstream"), ("SKILL.md", "in the DAS file", "elsewhere"),
+                              ("references/websocket.md", "// Node 18+, `npm i", "// Node 20+, `npm i"),
+                              ("SKILL.md", "New amounts need a new yes.", "New amounts are fine.")):
+            with self.subTest(old=old):
+                files = guide_lines(MAIN)
+                n = next(i for i, row in enumerate(files[rel]) if old in row)
+                files[rel][n] = files[rel][n].replace(old, new, 1)
+                problems = changes(MAIN, files)
+                self.assertTrue(any(p.startswith("0 in the files, 1 in the guide") for p in problems), problems)
+                self.assertTrue(any(p.startswith("1 in the files, 0 in the guide") for p in problems), problems)
         files = guide_lines(MAIN)
-        n = next(i for i, row in enumerate(files["references/rpc.md"]) if "validator" in row)
-        files["references/rpc.md"][n] = files["references/rpc.md"][n].replace("validator", "upstream", 1)
-        problems = lands_once(joined_guide(), files)
-        self.assertTrue(any(p.startswith("0 in the files, 1 in the guide") for p in problems), problems)
-        self.assertTrue(any(p.startswith("1 in the files, 0 in the guide") for p in problems), problems)
+        files["SKILL.md"][files["SKILL.md"].index("## Products")] = "## Goods"
+        self.assertEqual(undeclared(joined_guide(), files, build.EDITS[MAIN]), ["gone: '## Products'", "new: '## Goods'"])
 
     def test_a_fence_moved_between_files_is_caught(self):
         files = guide_lines("carbium-dca")
@@ -483,13 +612,14 @@ class WordForWord(unittest.TestCase):
         files["references/read-dcas.md"].append(quote.pop(n))
         self.assertEqual(Counter(r for rows in files.values() for r in rows),
                          Counter(r for rows in guide_lines("carbium-dca").values() for r in rows))
-        self.assertNotEqual(lands_once(DCA_SOURCE.read_text(encoding="utf-8"), files), [])
+        self.assertNotEqual(changes("carbium-dca", files), [])
 
     def test_our_own_text_never_says_validator(self):
         own = [ROOT / "README.md", PLUGIN / "README.md", PLUGIN / "rules" / "carbium.mdc", *ROOT.glob(".*-plugin/marketplace.json"),
                ROOT / ".agents" / "plugins" / "marketplace.json", *PLUGIN.glob(".*-plugin/plugin.json")]
         self.assertEqual(len(own), 10)
         self.assertEqual([p.name for p in own if "validator" in p.read_text(encoding="utf-8").lower()], [])
+        self.assertEqual([new for edits in build.EDITS.values() for _, new, *_ in edits if "validator" in new.lower()], [])
 
 
 # Agent Skills format, from https://agentskills.io/specification, plus the two rules Anthropic adds for
@@ -608,7 +738,7 @@ class Manifests(unittest.TestCase):
         self.assertTrue((PLUGIN / "skills" / "carbium-solana-api" / "SKILL.md").is_file())
 
     def test_the_mcp_server_reaches_grok_build_and_cursor_only(self):
-        server = {"command": "npx", "args": ["-y", "@carbium/mcp", "--carbium-sh-only"]}
+        server = {"command": "npx", "args": ["-y", f"@carbium/mcp@{build.PINS['@carbium/mcp']}", "--carbium-sh-only"]}
         # The server exits on a CARBIUM_KEY that is not a key, and the desktop app may pass ${CARBIUM_KEY} on as it is
         # written: mcp.json sets no env. The terminal expands ${CARBIUM_KEY:-} to nothing when it is unset.
         self.assertEqual(self.load("plugins/carbium/mcp.json"), {"mcpServers": {"carbium": server}})

@@ -103,7 +103,7 @@ A filter returns only what the feed carries.
 
   Any other account (a smaller vote account, a Meteora DLMM position or bin array, an account of a program that is not in the list) is admitted, then stays silent.
 - An owner filter on the System Program is every wallet that a transaction touches, about 2,000 updates a second. To follow some wallets, name them in `account`.
-- **No startup snapshot.** An account stream sends only writes made after it opens. Load the current state with RPC `getMultipleAccounts` (up to 100 keys per call on DEV and BUSINESS, 300 on PRO; see Point reads in the [RPC section](https://carbium.sh/skill/rpc.md)) first. Then apply stream updates, keeping the highest `(slot, writeVersion)` per pubkey.
+- **No startup snapshot.** An account stream sends only writes made after it opens. Load the current state with RPC `getMultipleAccounts` (up to 100 keys per call on DEV and BUSINESS, 300 on PRO; see Point reads in the RPC section (`references/rpc.md`)) first. Then apply stream updates, keeping the highest `(slot, writeVersion)` per pubkey.
 - **Blocks are program-scoped.** A `blocks` frame carries only the transactions that touch these programs: `675kPX9M…`, `CAMMCzo5…`, `CPMMoo8L…`, `whirLbMi…`, `LBUZKhRx…`, `Eo7WjKq6…`, `cpamdpZC…`, `pAMMBay6…`, `PhoeNiXZ…`. `executedTransactionCount` still states the full block count. For full blocks, use RPC `getBlock` with `maxSupportedTransactionVersion: 1`.
 
 ### Fields that are refused
@@ -225,7 +225,7 @@ Same endpoint and metadata, 1 credit per call, rate as in the limits table.
 ### Robust client (Node 20.18+, `@triton-one/yellowstone-grpc` v8)
 
 ```js
-// npm i @triton-one/yellowstone-grpc@8 @solana/kit
+// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8.0.0 @solana/kit@8.7.0
 import Client, { CommitmentLevel } from "@triton-one/yellowstone-grpc";
 import { getBase58Decoder } from "@solana/kit";
 

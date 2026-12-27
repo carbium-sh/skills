@@ -61,7 +61,7 @@ An account API key lets a script or an agent run the account on `https://carbium
 | `GET /v1/account/api-keys` | a session only | none | the live keys' records, newest first |
 | `DELETE /v1/account/api-keys/{id}` | a session only | none | {api_key_id, revoked}; a repeat answers the same |
 
-The webhook calls (`webhooks:read` lists and reads webhooks and their delivery logs, `webhooks:write` does the rest) are in [Webhooks](https://carbium.sh/skill/webhooks.md); adding credits with a Full control key is under Adding credits, above.
+The webhook calls (`webhooks:read` lists and reads webhooks and their delivery logs, `webhooks:write` does the rest) are in Webhooks (`references/webhooks.md`); adding credits with a Full control key is under Adding credits, above.
 
 Times in the usage reads are UTC.
 

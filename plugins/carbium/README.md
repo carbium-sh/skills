@@ -24,7 +24,7 @@ router itself. It never holds a private key, signs or sends.
 |---|---|
 | `carbium-solana-api` | skill: RPC, DAS, WebSocket, Carbon Stream, quote and router, webhooks and the account API |
 | `carbium-dca` | skill: the DCA API |
-| `carbium` | MCP server: [`@carbium/mcp`](https://www.npmjs.com/package/@carbium/mcp), started with `npx`; needs Node 22.12 or later |
+| `carbium` | MCP server: [`@carbium/mcp`](https://www.npmjs.com/package/@carbium/mcp), started with `npx` at an exact version; needs Node 22.12 or later |
 
 ## Install
 

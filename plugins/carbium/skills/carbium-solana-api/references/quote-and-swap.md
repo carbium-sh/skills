@@ -172,8 +172,8 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | 400 | -32602 | `the quote upstream refused the request` | The router refused this request; `error.data.code` says why (`amount_exceeds_max_fill`: past what one transaction fills; quote at most `error.data.max_amount_in`). Change it before resending. |
 | 400 | -32052 | `dex names a venue family the quote upstream does not have` | `error.data.known_dex` lists the labels the router serves now: pin one of them or leave out `dex`. |
 | 400 | -32600 | `quote is not batchable` | Send one quote per request. |
-| 401 | -32001 | `unknown api key` / `api key is not enabled for quote` / other key states (see [Key states](https://carbium.sh/skill/account.md)) | Fix the key. Do not retry. |
-| 403 | -32050 | `module not enabled for this account` | The account lacks the quote module. Add it (see the [retry table](https://carbium.sh/skill/account.md)). Do not retry until it is added. |
+| 401 | -32001 | `unknown api key` / `api key is not enabled for quote` / other key states (see Key states (`references/cross-plane.md`)) | Fix the key. Do not retry. |
+| 403 | -32050 | `module not enabled for this account` | The account lacks the quote module. Add it (see the retry table (`references/cross-plane.md`)). Do not retry until it is added. |
 | 429 | -32005 | `rate limit exceeded` | Over your rate. A call that fits within 1 s waits and is served instead of getting this. Wait `retry-after-ms` (or `Retry-After`), then retry. |
 | 429 | -32005 | `quote lane capacity exceeded: quote_lane` | More than 8 quote-plane calls were in flight on this key and none finished within 3 s. Lower your concurrency, wait `retry-after-ms` (100), then retry. |
 | 429 | -32005 | `free tier limit for your network reached: …` / `free tier at capacity on this node: …` / `free quote plan at capacity: …` | Free quote plan only. Wait `Retry-After`, or buy a plan. Free keys on one network share 20 req/s (/24, /56 on IPv6). |

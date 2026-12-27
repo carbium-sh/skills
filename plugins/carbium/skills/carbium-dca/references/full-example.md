@@ -8,20 +8,20 @@ Links from this file to other files: #quote is in references/quote.md; #open-a-d
 
 The example opens a DCA of 2 buys of 10 USDC, one a day, reads it back and closes it, printing `open sent`, `buys done` and `close sent`.
 
-1. Get the check, the example and their one package, on Node 20.18 or newer.
+1. Copy the check and the example from this skill's `scripts/` folder into an empty folder and install their one package there, on Node 20.18 or newer.
 
    ```bash
-   curl -fsSLO https://carbium.io/docs/dca/check.mjs
-   curl -fsSLO https://carbium.io/docs/dca/example.mjs
-   npm i @solana/kit
+   SKILL=/path/to/this/skill
+   cp "$SKILL/scripts/check.mjs" "$SKILL/scripts/example.mjs" .
+   npm i @solana/kit@8.7.0
    ```
 
-2. Fund a wallet with 20.01 USDC and about 0.02 SOL. The example spends real funds on Solana mainnet.
+2. Fund a wallet made for this run with 20.01 USDC and about 0.02 SOL. The example spends real funds on Solana mainnet.
 
-3. Run it with the wallet's key file. With `DCA_API_KEY` set, it sends your key as `x-api-key`.
+3. Show the owner what one run does: it opens the DCA and closes it again, without stopping in between. After their yes, run it with the path of that wallet's key file. With `DCA_API_KEY` set, it sends your key as `x-api-key`.
 
    ```bash
-   DCA_API=https://dex.carbium.io/api/dca DCA_KEEPER=dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf KEYPAIR=~/.config/solana/id.json node example.mjs
+   DCA_API=https://dex.carbium.io/api/dca DCA_KEEPER=dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf KEYPAIR=/path/to/that/wallet.json node example.mjs
    ```
 
 #### example.mjs
@@ -31,8 +31,8 @@ The first buy is due at once and can run before the close.
 The example's four numbered comments are the blocks [Quote](#quote), [Open a DCA](#open-a-dca) with [Check, sign and send](#check-sign-and-send), [Read DCAs](#read-dcas) and [Change or close a DCA](#change-or-close-a-dca).
 
 ```js
-// npm i @solana/kit, save check.mjs beside this file (both are on the DCA API page of the Carbium docs), then:
-//   DCA_API=<the API base that page names> KEYPAIR=~/.config/solana/id.json node example.mjs
+// npm i @solana/kit@8.7.0, copy check.mjs beside this file (both are in the skill's scripts folder), then:
+//   DCA_API=<the API base the guide names> KEYPAIR=/path/to/that/wallet.json node example.mjs
 // On a host other than production, also DCA_KEEPER=<the keeper that host's page names>.
 // Opens a DCA of 2 buys of 10 USDC, one a day, reads it back and closes it. The wallet needs 20.01 USDC and about 0.02 SOL.
 // It spends real funds on Solana mainnet. Optional: DCA_API_KEY (sent as x-api-key), PER_BUY (base units), BUYS, START_AT.

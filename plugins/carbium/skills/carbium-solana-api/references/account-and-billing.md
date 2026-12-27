@@ -56,13 +56,13 @@ Limits an agent must know:
 - Sign up from the address you will call from. A sign-up from a Tor exit, a network on Spamhaus ASN-DROP or a subnet Carbium denied answers 403 `signup refused (tor_exit)`, `signup refused (asn_drop)` or `signup refused (subnet_denied)`.
 - A free account refused with `rate limit exceeded` at least 60 times an hour in 20 of the last 24 hours is suspended; its keys then answer 401 `api key suspended; contact support`.
 
-The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). Add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy that plan too, on carbium.sh only: it pays before the first call and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
+The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). Once the user has said yes to a plan and its price, add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy it too, on carbium.sh only: it pays without asking again, before the first call, and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
 
 ```ts
 // Onboard to Carbium with only a Solana keypair (the steps above).
 //   npm i @solana/kit@8.6.0 @noble/hashes@2.4.0
 //   KEYPAIR=~/agent.json node onboard.ts            free account, key and Quote plan (Node 22.18+ runs TypeScript as is)
-//   KEYPAIR=~/agent.json PLAN=starter node onboard.ts    and the Quote API Starter plan (or TIER=dev for an RPC tier)
+//   KEYPAIR=~/agent.json PLAN=starter node onboard.ts    and buys the Quote API Starter plan (or TIER=dev for an RPC tier): only after the user's yes
 import {
   address, createKeyPairSignerFromBytes, generateKeyPairSigner, getAddressEncoder, getBase58Decoder, getBase64EncodedWireTransaction,
   getBase64Encoder, getCompiledTransactionMessageDecoder, getProgramDerivedAddress, getTransactionDecoder, signBytes, signTransaction,
@@ -233,7 +233,7 @@ console.log(JSON.stringify({ wallet, account_id: now.account_id, tier: now.tier,
 
 ```
 
-Never open more accounts for more free capacity (see [Acceptable use](https://carbium.sh/skill.md)).
+Never open more accounts for more free capacity (see Acceptable use (`SKILL.md`)).
 
 ### Sign in
 
@@ -308,7 +308,7 @@ The plans are FREE, DEV, BUSINESS (`buss` on the wire) and PRO, each by the mont
 - `plans[]`, one entry per paid plan: `tier`, `amount_minor` (US cents), `currency`, `period` (`month`), `sellable`, `recurring` (also sold as auto-renew), `card` (sold by card here) and `credit_grant` (the credits each paid month adds; `null` means unmetered).
 - `quote[]`: the Quote module's plans, with their `rps`.
 
-Never hard-code a price: read this endpoint. Per-plan rates and limits are in each area's part ([RPC](https://carbium.sh/skill/rpc.md), [WebSocket](https://carbium.sh/skill/websocket.md), [stream](https://carbium.sh/skill/stream.md), [quote](https://carbium.sh/skill/quote.md)).
+Never hard-code a price: read this endpoint. Per-plan rates and limits are in each area's part (RPC (`references/rpc.md`), WebSocket (`references/websocket.md`), stream (`references/carbon-stream.md`), quote (`references/quote-and-swap.md`)).
 
 - **Moving up:** at any time (card renewal limits: Paying, below); the unused part of the current term carries over by value.
 - **Same plan again:** extends its term.

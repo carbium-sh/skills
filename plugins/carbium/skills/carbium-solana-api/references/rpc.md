@@ -24,7 +24,7 @@ Endpoint: `POST https://services.carbium.sh` (port 443). One request is one JSON
 
 | Rule | Value | If broken |
 |---|---|---|
-| HTTP method | `POST` only. `GET`/`HEAD /livez` is the keyless health check (bodiless 204). `OPTIONS` is the CORS preflight (204). `GET /cq1/quote` is the old quote path: use the `quote` method ([Quote and router](https://carbium.sh/skill/quote.md)). Any other non-POST gets a bodiless 404. | 404 (no body) |
+| HTTP method | `POST` only. `GET`/`HEAD /livez` is the keyless health check (bodiless 204). `OPTIONS` is the CORS preflight (204). `GET /cq1/quote` is the old quote path: use the `quote` method (Quote and router (`references/quote-and-swap.md`)). Any other non-POST gets a bodiless 404. | 404 (no body) |
 | Credential | The full raw key (`c_serv_...`). Carriers, in read order: `x-api-key` header, `authorization: Bearer <key>`, first path segment `https://services.carbium.sh/<key>`, query `?api-key=` / `?api_key=` / `?apiKey=`, then `x-token` header. No key: `quote`, `swap`, `prices`, `health`, `getHealth`, `getVersion`, `getSlot`, `getBlockHeight`, `getEpochInfo`, `getLatestBlockhash`, `isBlockhashValid`, `getGenesisHash` only, 30 calls a minute per IP address (IPv6: per /56) in all, then 429 `PUBLIC_LIMITED`; batch calls each count, a batch over 30 gets 401 `KEY_REQUIRED`. | 401 `-32001` |
 | Body size | at most 50 KB (1 KB = 1,024 bytes) | HTTP 413, `-32600` `request body exceeds the byte cap` |
 | Key order | `"method"` must come BEFORE `"params"` in each request object, and must sit within the first 1,024 bytes of the object. A single `"method"` key per object. | HTTP 400 `-32600` `params before method` / `method beyond position cap` / `duplicate method key` |
@@ -73,7 +73,7 @@ Cells are the admission charge against your rate bucket; credits are the billing
 
 The getSignaturesForAddress row is for a call the address index answers; a batch, or a page the index does not answer, runs at the getTransaction row's rate.
 
-Cache age: up to 150 ms for getSlot, getBlockHeight, getLatestBlockhash, getEpochInfo, isBlockhashValid, getSlotLeader, getMaxRetransmitSlot, getMaxShredInsertSlot, getHighestSnapshotSlot, getTransactionCount, getFeeForMessage, getRecentPrioritizationFees, getVoteAccounts, getBlockProduction and getAgGenesisCert; up to 1 s for getVersion, getIdentity, getGenesisHash, getEpochSchedule, getInflationGovernor, getInflationRate, getMinimumBalanceForRentExemption, getStakeMinimumDelegation, getBlockCommitment, minimumLedgerSlot, getFirstAvailableBlock and getClusterNodes. getBalance and getHealth are read live on every call. The DAS and quote methods have their own files: [DAS](https://carbium.sh/skill/das.md) and [Quote and router](https://carbium.sh/skill/quote.md).
+Cache age: up to 150 ms for getSlot, getBlockHeight, getLatestBlockhash, getEpochInfo, isBlockhashValid, getSlotLeader, getMaxRetransmitSlot, getMaxShredInsertSlot, getHighestSnapshotSlot, getTransactionCount, getFeeForMessage, getRecentPrioritizationFees, getVoteAccounts, getBlockProduction and getAgGenesisCert; up to 1 s for getVersion, getIdentity, getGenesisHash, getEpochSchedule, getInflationGovernor, getInflationRate, getMinimumBalanceForRentExemption, getStakeMinimumDelegation, getBlockCommitment, minimumLedgerSlot, getFirstAvailableBlock and getClusterNodes. getBalance and getHealth are read live on every call. The DAS and quote methods have their own files: DAS (`references/das.md`) and Quote and router (`references/quote-and-swap.md`).
 
 Bursts: each class bucket holds max(1,024 cells, one second of the plan's rate), 32,000 cells for PRO account reads and 150 cells for the DAS methods on every plan. An empty bucket refills at the class's plan rate. On FREE the shared network budget (see Limits) can stop a burst before the bucket is empty.
 
@@ -86,7 +86,7 @@ Credits: 1 per call, except:
 | getSignatureStatuses | 1 per call (up to 256 signatures); with `searchTransactionHistory: true`, 1 per signature |
 | getTokenAccountsByOwner, getTokenAccountsByDelegate | 1 for up to 20 rows, then +1 per row (10,000 rows = 9,981) |
 | getTransactionsForAddress | 1 for one descending page of signatures with no filter; any other call is a walk (see History) |
-| quote, swap, prices, health | 0 (the quote plan meters them; only the live price stream, `priceSubscribe` on WebSocket, costs credits: free to open, 20 per MiB sent; see [Quote and router](https://carbium.sh/skill/quote.md)) |
+| quote, swap, prices, health | 0 (the quote plan meters them; only the live price stream, `priceSubscribe` on WebSocket, costs credits: free to open, 20 per MiB sent; see Quote and router (`references/quote-and-swap.md`)) |
 
 ### Not served, refused or absent
 
@@ -98,7 +98,7 @@ Credits: 1 per call, except:
 | Compressed NFTs (Bubblegum) | absent from every DAS answer | Not indexed. No DAS method returns them; do not page looking for them. |
 | Any unknown name | 200 `-32601` `method not found`, reason `UNKNOWN_METHOD` | Check the spelling. The answer is final and costs nothing, so retrying the same name never changes it. |
 | `getLargestAccounts` with `filter: circulating\|nonCirculating` | 501 `-32004`, reason `UNSUPPORTED_SHAPE`, message begins `getLargestAccounts filter=circulating\|nonCirculating is not served` | Use the unfiltered form, or `getSupply` for the circulating and non-circulating totals. |
-| Enhanced-transactions REST, Metis REST paths | absent | Read `getTransaction`, `getSignaturesForAddress` or `getTransactionsForAddress`. For push, use WSS, the gRPC stream or a webhook (see [Webhooks](https://carbium.sh/skill/webhooks.md)). |
+| Enhanced-transactions REST, Metis REST paths | absent | Read `getTransaction`, `getSignaturesForAddress` or `getTransactionsForAddress`. For push, use WSS, the gRPC stream or a webhook (see Webhooks (`references/webhooks.md`)). |
 
 ### Priority fees: getPriorityFeeEstimate, qn_estimatePriorityFees
 
@@ -229,7 +229,7 @@ API refusals. Every one carries `error.data.reason` and `retryable`:
 
 | HTTP | code | message | reason | Do |
 |---|---|---|---|---|
-| 401 / 403 | -32001 | any key refusal | UNKNOWN_KEY, KEY_SUSPENDED, KEY_REVOKED, KEY_BANNED, SCOPE_*_MISSING, EXPIRED_SESSION, IP_NOT_ALLOWED | Do not retry, except after `api key suspended: the plan term ended; renew on the dashboard`: the account moves to Free within about a minute, and then the key works at Free limits; renew on the dashboard to keep the plan. Each message and its fix: Key states in [Account](https://carbium.sh/skill/account.md). |
+| 401 / 403 | -32001 | any key refusal | UNKNOWN_KEY, KEY_SUSPENDED, KEY_REVOKED, KEY_BANNED, SCOPE_*_MISSING, EXPIRED_SESSION, IP_NOT_ALLOWED | Do not retry, except after `api key suspended: the plan term ended; renew on the dashboard`: the account moves to Free within about a minute, and then the key works at Free limits; renew on the dashboard to keep the plan. Each message and its fix: Key states (`references/cross-plane.md`). |
 | 400 | -32600 | `malformed json-rpc body` / `params before method` / `duplicate method key` / `method beyond position cap` / `batch exceeds the cardinality cap` | MALFORMED_BODY / PARAMS_BEFORE_METHOD / DUPLICATE_METHOD_KEY / METHOD_POSITION_CAP / BATCH_TOO_LARGE | Fix the body. |
 | 400 | -32600 | `scan index method is not batchable; send it as a single request` / `quote is not batchable` | SCAN_NOT_BATCHABLE / QUOTE_NOT_BATCHABLE | Send it single. |
 | 400 | -32600 | `a batch holds at most 2 calls that need a validator permit; split it` / `a batch holds more calls that need a compute permit than one key may run at once; split it` / `a batch holds more getBlock calls than the door runs at once; split it` | BATCH_PERMIT_CAP | Split the batch: in each, at most 2 calls that need a validator permit, 1 that needs a compute permit and 2 `getBlock`. |

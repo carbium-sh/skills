@@ -133,7 +133,7 @@ Every new DCA has a signer made for it alone, opened on https://dex.carbium.io o
 
 In your own integration:
 
-1. Take [`check.mjs`](https://carbium.io/docs/dca/check.mjs) from this page. It has `keeperOf`.
+1. Take `check.mjs` from this skill's `scripts/` folder. It has `keeperOf`.
 2. Pass the answer's `signer` to `keeperOf`, for an opening and for an update, and use what it gives as `ctx.keeper`, with the same `signer` in `ctx` ([Check, sign and send](#check-sign-and-send)).
 3. For a close, take `payer` from the DCA's own account ([Close: the check](#close-the-check)).
 

@@ -8,8 +8,10 @@ Codex:
   and webhooks and the account API at carbium.sh.
 - `carbium-dca`, from https://carbium.io/docs/dca/skill.md: the DCA API at dex.carbium.io.
 
-Each skill is its guide word for word, cut at its sections. Its `SKILL.md` holds the opening sections and a table of
-the reference files, and every other section is a file under `references/`.
+Each skill is its guide, cut at its sections, with the few changes listed under
+[Regenerate the skills](#regenerate-the-skills), so that it needs nothing from outside the commit you installed. Its
+`SKILL.md` holds the opening sections and a table of the reference files, and every other section is a file under
+`references/`. `carbium-dca` also has the DCA check and example as files under `scripts/`.
 
 In Grok Build and Cursor the plugin also starts Carbium's MCP server, which works without a key. What it does and which
 keys it takes: [plugins/carbium/README.md](plugins/carbium/README.md).
@@ -79,6 +81,7 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
   repository root.
 - `source/carbium-skill.md`, `source/carbium-skill-<area>.md` (one per area file it links) and
   `source/carbium-dca-skill.md`: the copies of the guides the skills are built from.
+- `source/carbium-dca-skill-check.mjs`: the copy of the DCA guide's `check.mjs`.
 - `scripts/build-skills.py`: the build. `tests/`: its tests.
 
 ## Regenerate the skills
@@ -92,6 +95,7 @@ for url in $(grep -o 'https://carbium\.sh/skill/[a-z0-9-]*\.md' source/carbium-s
   curl -fsS "$url" -o "source/carbium-skill-$(basename "$url")"
 done
 curl -fsS https://carbium.io/docs/dca/skill.md -o source/carbium-dca-skill.md
+curl -fsS https://carbium.io/docs/dca/check.mjs -o source/carbium-dca-skill-check.mjs   # read what changed in it
 python3 scripts/build-skills.py source/carbium-skill.md source/carbium-dca-skill.md
 python3 -m unittest discover -s tests
 ```
@@ -100,8 +104,27 @@ Then raise the patch version in the same commit, the same in every manifest that
 files and the Claude Code and Cursor marketplace files). Claude Code keeps an installed plugin on its cached copy until
 that version changes. The tests fail when the versions differ, and CI fails when the skills changed and the version
 did not. After the push, tag the commit `v<version>` and publish a GitHub release for the tag. A daily run compares
-carbium.sh/skill.md, every area file it links and the DCA guide with the copies here, and opens an issue when one
-differs or an area file is added or dropped.
+carbium.sh/skill.md, every area file it links, the DCA guide and its `check.mjs` with the copies here, and npm's latest
+`@carbium/mcp` and `@carbium/sdk` with the versions in `PINS`. It opens an issue when one differs or an area file is
+added or dropped.
+
+A new version of `@carbium/mcp` or `@carbium/sdk` means a new entry in `PINS` and a new plugin version. For
+`@carbium/mcp`, change `plugins/carbium/mcp.json` and `plugins/carbium/.grok-plugin/plugin.json` too.
+
+The build changes the guides' text in these ways and no others:
+
+- A link to another file of the guide points to that file in the skill.
+- Every package the skills install or start gets the exact version in the `PINS` table of the script. A package that
+  is not in the table stops the build.
+- The texts in the `EDITS` table of the script replace the guide's. They add rules on keys, on asking before spending
+  or deleting and on text from strangers. The swap recipe signs nothing before the user's yes and refuses less than the
+  minimum they agreed to. Keys come from variables, the DCA example from the skill's folder and with a wallet of its
+  own, and what fetches or installs the live guides is gone. The build stops when the guide no longer has a text the
+  table replaces.
+- A front matter description that is not quoted gets double quotes, so it parses as YAML.
+
+It writes two scripts into `carbium-dca`: `check.mjs`, a byte copy of `source/carbium-dca-skill-check.mjs`, and
+`example.mjs`, the code block of that name in the guide.
 
 The build needs only the standard library of Python 3. It reads `source/carbium-skill.md` and the area files it links
 as one guide: the index, then each area file's sections in the order its `GUIDES` entry lists the areas. It leaves
@@ -109,18 +132,16 @@ out only each area file's own front matter and its line pointing back to the ind
 missing, the index links other areas, or an area file opens differently. An area the index adds or drops is added to
 or removed from that entry, with its sections. It cuts each guide at its `##` headings as its entry in the `GUIDES`
 table in the script lists them, and stops on a heading the entry doesn't have. Add one line for it there with the
-file it goes to. A section after the reference sections can only go to `SKILL.md`. The one edit the build makes is to
-front matter: a description that is not quoted gets double quotes, so it parses as YAML.
-
+file it goes to. A section after the reference sections can only go to `SKILL.md`.
 The build adds only navigation: the Reference files table in `SKILL.md`, a contents list at the top of each reference
-file, a line in each file whose `#` links name headings in other files saying which file holds each one, and a line in
-`SKILL.md` naming the files the guide's code fetches. A `#` link names a heading that may be in another file of the
-same skill.
+file, and a line in each file whose `#` links name headings in other files saying which file holds each one. A `#` link
+names a heading that may be in another file of the same skill.
 
-Before it finishes, the build checks that every line of a guide lands in one file unchanged, that every file stays
-within its size limit, that every path and link resolves, every `#` link to a heading somewhere in the skill, and that
-a second run writes the same bytes. CI rebuilds the skills
-from the committed copies and fails if the result differs from what is committed.
+Before it finishes, the build checks that every line of a guide lands in one file with only these changes, that every
+file stays within its size limit, that every path and link resolves, every `#` link to a heading somewhere in the
+skill, that no file holds the address of a live guide, a `curl` that saves a file or an install without an exact
+version, and that a second run writes the same bytes. CI rebuilds the skills from the committed copies and fails if the
+result differs from what is committed.
 
 ## More from Carbium
 

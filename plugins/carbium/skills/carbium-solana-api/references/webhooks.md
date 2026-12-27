@@ -8,7 +8,7 @@ Contents, with the line each part starts on in this file:
 - Retries and statuses: line 109
 - Delivery log and test event: line 129
 
-Each finalized transaction that touches one of your Solana addresses arrives at your HTTPS address as a signed `POST`. Manage webhooks at `https://carbium.sh` with the dashboard session (`Authorization: Bearer <session token>`) or an account API key (both in [Account](https://carbium.sh/skill/account.md)), never a service key. Send JSON bodies with `Content-Type: application/json`.
+Each finalized transaction that touches one of your Solana addresses arrives at your HTTPS address as a signed `POST`. Manage webhooks at `https://carbium.sh` with the dashboard session (`Authorization: Bearer <session token>`) or an account API key (both in Account (`references/account-and-billing.md`)), never a service key. Send JSON bodies with `Content-Type: application/json`.
 
 ### Rules an agent must follow
 
@@ -71,14 +71,14 @@ Create, receive and verify (Node 18+, no package):
 
 ```
 # 1 create (session token or account API key, never a service key)
-curl -s https://carbium.sh/v1/webhooks -H 'Authorization: Bearer <session token>' \
+curl -s https://carbium.sh/v1/webhooks -H "Authorization: Bearer $CARBIUM_SESSION" \
   -H 'Content-Type: application/json' \
   -d '{"key_id":<your key_id>,"url":"https://example.com/hook","addresses":["<base58 address>"]}'
 # -> {"webhook":{"webhook_id":7,"status":"active",...},"secret":"whsec_..."}
 # the secret is shown once: store it
 
 # 2 test, once parts 3 and 4 answer on your url
-curl -s -X POST https://carbium.sh/v1/webhooks/7/test -H 'Authorization: Bearer <session token>'
+curl -s -X POST https://carbium.sh/v1/webhooks/7/test -H "Authorization: Bearer $CARBIUM_SESSION"
 # -> {"event_id":"evt_test_...","outcome":"delivered","http_status":200,"reason":"","latency_ms":102,...}
 
 // 3 receive (save parts 3 and 4 as receive.mjs): keep the RAW body, answer 200 at once, work after

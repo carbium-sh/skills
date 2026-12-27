@@ -1,9 +1,9 @@
-### Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
+### Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js@3.2.1 @carbium/sdk@0.2.10`)
 
 Contents, with the line each part starts on in this file:
 
 
-Pass `dryRun: true` to sign and simulate (`simulateTransaction` with `sigVerify:true`) instead of sending. Leave `cuPrice` unset for the default priority price; set it to pay your own.
+Pass `dryRun: true` to stop before the signature: the checks have simulated the build by then, and its quote and amounts come back for you to show. Pass `minOut`, the least the user said yes to: a build that brings less is not signed. Leave `cuPrice` unset for the default priority price; set it to pay your own.
 
 ```js
 // carbium-swap.mjs
@@ -67,7 +67,7 @@ export async function confirm(sig, lastValidBlockHeight, pollMs = 1000) {
 }
 
 // quote -> swap -> sign -> send -> confirm. Quotes again (max `rounds`) on a dead quote, expiry, or slippage (6004).
-export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, dryRun = false }) {
+export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, minOut, dryRun = false }) {
   for (let round = 1; round <= rounds; round++) {
     let q;
     try {
@@ -90,10 +90,11 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
     const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // to check independently, simulate on an RPC another party runs
     const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
     if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
+    if (minOut && BigInt(s.minAmountOut) < BigInt(minOut)) throw new Error(`not signed: it brings at least ${s.minAmountOut}, the yes was to ${minOut}`);
+    if (dryRun) return { quote: q, build: s }; // checked and simulated, not signed
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
     await tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer (web3.js 3 signs asynchronously)
     const wire = Buffer.from(tx.serialize()).toString("base64");
-    if (dryRun) return call("simulateTransaction", [wire, { encoding: "base64", sigVerify: true }]);
 
     const sig = await call("sendTransaction", [wire, { encoding: "base64", skipPreflight: true }]);
     const res = await confirm(sig, s.lastValidBlockHeight);
@@ -115,14 +116,19 @@ import { Keypair } from "@solana/web3.js";
 import { swap } from "./carbium-swap.mjs";
 
 const wallet = await Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WALLET_PATH, "utf8")))); // solana-keygen JSON; web3.js 3 builds it asynchronously
+const yes = process.env.MIN_OUT; // the least that may arrive, once the user has said yes to it
 try {
   const r = await swap(wallet, {
     src: "So11111111111111111111111111111111111111112",   // SOL
     dst: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",  // USDC
     amountIn: 10_000_000,                                  // 0.01 SOL in lamports
-    slippageBps: 50,
+    slippageBps: yes ? 25 : 50,                            // tighter after the yes, so that a small move of the price does not undo it
+    rounds: 1,                                             // each further round quotes again, at a new price
+    minOut: yes,
+    dryRun: !yes,                                          // without a yes nothing is signed
   });
-  console.log("landed", r.sig, "slot", r.slot, "got at least", r.build.minAmountOut);
+  if (!yes) console.log(`not signed. Leaves: ${r.quote.srcAmountIn}. Arrives, at least: ${r.build.minAmountOut}. Fees in lamports: 5000 network, ${r.build.priorityFeeLamports} priority, ${r.build.rentLamports} rent. After the user's yes, run it again with MIN_OUT=${r.build.minAmountOut}`);
+  else console.log("landed", r.sig, "slot", r.slot, "got at least", r.build.minAmountOut);
 } catch (e) {
   if (e.code === -32051) console.log("no route:", e.data?.why);           // see the why table
   else if (e.code === -32098) console.log("token gate:", e.data);         // hold gate_min of gate_mint
@@ -132,7 +138,7 @@ try {
 }
 ```
 
-`@solana/kit` variant of the signing step (`npm i @solana/kit @carbium/sdk`):
+`@solana/kit` variant of the signing step (`npm i @solana/kit@8.7.0 @carbium/sdk@0.2.10`):
 
 ```js
 import {
