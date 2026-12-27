@@ -3,17 +3,17 @@
 Contents, with the line each part starts on in this file:
 
 - Agents: onboard yourself with only a Solana keypair: line 26
-- Sign in: line 238
-- Starter key and free credits: line 259
-- Keys: line 264
-- IP allowlist: line 276
-- Per-method caps: line 285
-- Plans and prices: line 304
-- Adding credits: line 321
-- Paying by card or in USDC or USDT: line 340
-- Renewals, low balance and invoices: line 350
-- Cancel a renewal: line 357
-- Delete the account: line 367
+- Sign in: line 246
+- Starter key and free credits: line 267
+- Keys: line 272
+- IP allowlist: line 284
+- Per-method caps: line 293
+- Plans and prices: line 312
+- Adding credits: line 329
+- Paying by card or in USDC or USDT: line 348
+- Renewals, low balance and invoices: line 358
+- Cancel a renewal: line 365
+- Delete the account: line 375
 
 Accounts, keys and payments live on the dashboard at `https://carbium.sh` (pages KEYS, MODULES and ACCOUNT); its keys work on `services.carbium.sh`. Every call below is its API on `https://carbium.sh`, and an agent can make them all with only a Solana keypair (Agents, below). A call takes the session (`Authorization: Bearer <session token>`) or, where the Calls table allows, an account API key (`Authorization: Bearer c_acct_...`); a service key (`c_serv_...`) is refused. A JSON body needs `Content-Type: application/json`, else the call answers 415 with the plain-text body `` Expected request with `Content-Type: application/json` ``; a call with no body needs no header. Errors come back as `{"error": "<code>", "message": "<text>"}`:
 
@@ -56,7 +56,7 @@ Limits an agent must know:
 - Sign up from the address you will call from. A sign-up from a Tor exit, a network on Spamhaus ASN-DROP or a subnet Carbium denied answers 403 `signup refused (tor_exit)`, `signup refused (asn_drop)` or `signup refused (subnet_denied)`.
 - A free account refused with `rate limit exceeded` at least 60 times an hour in 20 of the last 24 hours is suspended; its keys then answer 401 `api key suspended; contact support`.
 
-The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). Once the user has said yes to a plan and its price, add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy it too, on carbium.sh only: it pays without asking again, before the first call, and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
+The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). The script saves the API key to a new file that only you can read, `KEY_FILE` (unset: the `KEYPAIR` path with `.carbium-key` after it), and prints the path, never the key. In a git repository, put `*.carbium-key` into `.gitignore` before you run it. It never writes over a file: to run it again, set `KEY_FILE` to a new path. Once the user has said yes to a plan and its price, add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy it too, on carbium.sh only: it pays without asking again, before the first call, and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
 
 ```ts
 // Onboard to Carbium with only a Solana keypair (the steps above).
@@ -69,7 +69,8 @@ import {
   type Address,
 } from "@solana/kit";
 import { blake3 } from "@noble/hashes/blake3.js";
-import { readFileSync } from "node:fs";
+import { accessSync, constants, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 const DASH = process.env.CARBIUM_DASH ?? "https://carbium.sh";           // the account API
 const DOOR = process.env.CARBIUM_DOOR ?? "https://services.carbium.sh";  // the RPC door
@@ -163,6 +164,11 @@ const signer = process.env.KEYPAIR
   : await generateKeyPairSigner();
 const wallet = signer.address;
 
+// The new file your API key is saved to. Checked before the sign-up, so that the key has a place to go.
+const KEY_FILE = process.env.KEY_FILE || `${process.env.KEYPAIR ?? "trial"}.carbium-key`;
+if (lstatSync(KEY_FILE, { throwIfNoEntry: false })) throw new Error(`${KEY_FILE} exists and is not overwritten: set KEY_FILE to a new path`);
+accessSync(dirname(KEY_FILE), constants.W_OK | constants.X_OK);
+
 // 1. A one-use sign-up challenge (it lasts 300 s), solved locally.
 const { challenge, difficulty } = await call("/v1/signup/challenge");
 const nonce = solve(challenge, difficulty);
@@ -213,6 +219,8 @@ if (process.env.PLAN || process.env.TIER) {
 const key = (await call("/v1/keys", { session: session_token })).find((k: { revoked_at?: string | null }) => !k.revoked_at);
 if (!key) throw new Error("no live key on this account: make one with POST /v1/keys, then run again");
 const { raw_key } = await call(`/v1/keys/${key.key_id}/secret`, { session: session_token, post: true });
+writeFileSync(KEY_FILE, raw_key, { mode: 0o600, flag: "wx" }); // "wx": never over a file that is there
+console.log(JSON.stringify({ key_file: KEY_FILE })); // the path, never the key
 
 // 6. The free Quote plan, unless you bought a paid one above.
 if (!process.env.PLAN) await call("/v1/modules/quote", { session: session_token, body: { plan: "free" } });

@@ -120,9 +120,8 @@ The build changes the guides' text in these ways and no others:
 - Every package the skills install or start gets the exact version in the `PINS` table of the script. A package that
   is not in the table stops the build.
 - The texts in the `EDITS` table of the script replace the guide's. The DCA check and example come from the skill's
-  folder, the gRPC contract from the API skill's, the example runs with a wallet of its own, and text from strangers is
-  data there too. What fetches or installs
-  the live guides is gone. The build stops when the guide no longer has a text the table replaces.
+  folder, the gRPC contract from the API skill's, the example runs with a wallet of its own, text from strangers is data
+  there too, and the sign-up script's key file is kept out of git. What fetches or installs the live guides is gone. The build stops when the guide no longer has a text the table replaces.
 - A front matter description that is not quoted gets double quotes, so it parses as YAML.
 
 It writes two scripts into `carbium-dca`: `check.mjs`, a byte copy of `source/carbium-dca-skill-check.mjs`, and

@@ -9,7 +9,7 @@ Contents, with the line each part starts on in this file:
 
 Carbon Quotes serves `quote`, `swap`, `prices` and `health` over gRPC, with the key, quote plan, limits and answers of the JSON-RPC methods. A quote made on one can be swapped on the other: `Swap` takes a `quoteId` from JSON-RPC, and JSON-RPC's `swap` takes a `quote_id` from gRPC.
 
-- Address: `services.carbium.sh:2053`, TLS. The service is `carbium.quotes.v1.CarbonQuotes`, with four calls of one request and one answer: `Quote`, `Swap`, `Prices` and `Health`.
+- Address: `services.carbium.sh:2053`, TLS. Port 443 answers too, for networks that let only 443 out; 2053 is the direct way. The service is `carbium.quotes.v1.CarbonQuotes`, with four calls of one request and one answer: `Quote`, `Swap`, `Prices` and `Health`.
 - Contract: `proto/carbium/quotes/v1/quotes.proto` in this skill's folder. Clients and `grpcurl` read the calls from this file.
 - Key: metadata `x-token`, `x-api-key` or `authorization` (`Bearer <key>`), the same full key. With no key, a call counts against the no-key allowance per IP address at the top of `references/quote-and-swap.md`, one allowance for both ways.
 - The Carbon Stream on port 9443 is a separate service, with its own `.proto` and its own plans.
@@ -42,7 +42,7 @@ The fields are the JSON-RPC params and results in snake_case (`txVersion` is `tx
 
 #### Refusals
 
-A refusal is a gRPC status with JSON-RPC's `error.message` as its text. Its details hold a `QuoteError` with JSON-RPC's `code` and `http_status`, so the refusal tables of `references/quote-and-swap.md` apply, and with `reason`, `why`, `retryable`, `retry_after_ms` and `data_json` (`error.data` as JSON text; with `data_cut` true it was too large and is left out). Where waiting helps they also hold a `google.rpc.RetryInfo`. The answer's metadata carries `x-request-id`.
+A refusal is a gRPC status with JSON-RPC's `error.message` as its text. Its details hold a `QuoteError` with JSON-RPC's `code` and `http_status`, so the refusal tables of `references/quote-and-swap.md` apply, and with `reason`, `why`, `retryable`, `retry_after_ms` and `data_json` (`error.data` as JSON text; with `data_cut` true it was too large and is left out). When JSON-RPC sends `Retry-After`, `retry_after_ms` holds that wait and the details also hold a `google.rpc.RetryInfo` with it. The answer's metadata carries `x-request-id`.
 
 | Status | JSON-RPC's HTTP status and code | What to do |
 |---|---|---|
@@ -56,12 +56,12 @@ A refusal is a gRPC status with JSON-RPC's `error.message` as its text. Its deta
 | `RESOURCE_EXHAUSTED` | 429 `-32005` | Over a rate or a concurrency limit. Wait as told, and lower your rate. |
 | `DEADLINE_EXCEEDED` | 408, 504 | Not answered in time, by the service or by your client's own deadline. Send the call again once, then stop. A `Swap` whose quote is over 30 s old needs a new quote. |
 | `OUT_OF_RANGE` | 413 `-32600` | The request message is too large. Send a smaller one. |
-| `UNIMPLEMENTED` | 200 `-32601`; 503 `-32011` whose message ends in `not configured` | This address does not serve the call. Check the name, then stop. |
+| `UNIMPLEMENTED` | 200 `-32601`; 503 `-32011` whose message ends in `not configured` | This address does not serve the call. Check the name, then stop, also when a wait is given. |
 | `INTERNAL` | 500, and any server error not named here | Send the call again once, then write to support with the `x-request-id`. |
 
 The final codes of `-32093` are the ones the rules at the top of `references/quote-and-swap.md` call final, and `gasless_out_short`, which needs a larger amount or less slippage.
 
-Wait `retry_after_ms` before you send an `UNAVAILABLE` or `RESOURCE_EXHAUSTED` call again, with the backoff of `references/quote-and-swap-recipe.md` where it is unset, for at most 4 tries. If your client retries by a policy of its own, leave `ABORTED` out of it.
+Wait `retry_after_ms` before you send an `UNAVAILABLE` or `RESOURCE_EXHAUSTED` call again, with the backoff of `references/quote-and-swap-recipe.md` where it is unset, for at most 4 tries. On `ABORTED` wait it, where it is set, before you ask for the new quote. If your client retries by a policy of its own, leave `ABORTED` out of it.
 
 #### Check, then sign
 
