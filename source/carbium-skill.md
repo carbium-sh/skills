@@ -39,6 +39,7 @@ Send the full key (`c_serv_…`): the `c_serv_xxxx` prefix the dashboard lists i
 A first call:
 
 ```sh
+export CARBIUM_KEY='c_serv_...'
 curl https://services.carbium.sh -H "x-api-key: $CARBIUM_KEY" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getSlot"}'
 ```
 
@@ -74,7 +75,7 @@ Read every answer in this order: the HTTP status, then `error.data.reason` (pres
 
 Retry only what waiting can fix: a 429, a 5xx on a read, the validator's not-yet codes at HTTP 200 (`-32004` block not available, `-32014` block status not yet available, `-32016` minimum context slot not reached), and `getTransactionsForAddress`'s `-32602` `the walk read no history`. Never resend a 502 `das upstream response too large` (over 8 MiB) unchanged: ask for less. A 504 upstream_slow means the scan ran past 90 s or 64 MiB: narrow it and never resend it unchanged; only a 504 gateway timeout on an idempotent read may be retried once.
 
-Backoff: wait the larger of the server's hint (retry-after-ms, else Retry-After × 1000) and 250 ms doubling to 4 s, plus 0 to 250 ms of jitter, for at most 4 attempts; never shorten a server hint.
+Backoff: wait the larger of the server's hint (retry-after-ms, else Retry-After × 1000) and 250 ms doubling to 4 s, plus 0 to 250 ms of jitter, for at most 4 attempts.
 
 The refusals every plane shares, as RPC and quote answer them:
 
@@ -89,7 +90,7 @@ The refusals every plane shares, as RPC and quote answer them:
 | 403 | `-32001` `IP_NOT_ALLOWED` | Call from an address on the key's IP allowlist, or add this one. |
 | 403 | `-32050` `MODULE_NOT_ENABLED` (`module not enabled for this account`) | `quote`, `swap`, `prices` or `health` without the quote module: add it (step 5 above). |
 | 402 | `-32002` `CREDITS_EXHAUSTED` | The remaining credits cannot cover the call: stop, and renew or buy a plan, or add credits to a running paid plan. |
-| 429 | `-32005` `RATE_LIMITED` and the other rate reasons | Back off as above, then lower your rate or concurrency. |
+| 429 | `-32005` `RATE_LIMITED` and the other rate reasons | Back off, then lower your rate or concurrency. |
 | 429 | `-32005` `CREDITS_PENDING` | The account's credits are still loading: wait `Retry-After` and send it again. |
 | 400 | `-32600`, `-32602` | Fix the request; do not retry. A body over 50 KB answers HTTP 413. |
 | 503 | `-32011` and the other 503s | Back off, honouring `Retry-After`, for at most 4 attempts. |

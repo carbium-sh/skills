@@ -70,7 +70,7 @@ An unknown field is a 400. A webhook reads as `webhook_id`, `key_id`, `name`, `u
 Create, receive and verify (Node 18+, no package):
 
 ```
-# 1 create (session token or account API key, never a service key)
+# 1 create (CARBIUM_SESSION: a session token or an account API key, never a service key)
 curl -s https://carbium.sh/v1/webhooks -H "Authorization: Bearer $CARBIUM_SESSION" \
   -H 'Content-Type: application/json' \
   -d '{"key_id":<your key_id>,"url":"https://example.com/hook","addresses":["<base58 address>"]}'
@@ -113,7 +113,7 @@ function verify(secret, h, raw) {
 - Events over your plan's deliveries a second, or sent while the account is out of credits, wait in the queue and spend no try. The queue holds 10,000 events or 64 MiB per webhook; past that the oldest are dropped.
 - A webhook takes at most 200 transactions of one slot, the first in block order; the rest of that slot are not sent.
 - A paused webhook keeps its queue and captures nothing new; a delete or the switch-off drops the queue.
-- A long outage on our side, or the chain not finalizing for more than 1,024 slots, can skip transactions without notice: reconcile with `getSignaturesForAddress`, for a wallet with each of its token accounts too (`getTokenAccountsByOwner`), and `getTransaction`.
+- A long outage on our side, or the chain not finalizing for more than 1,024 slots, can skip transactions without notice: reconcile with `getTransactionsForAddress`, for a wallet with `filters: {tokenAccounts: "balanceChanged"}` so its token payments are listed too; `transactionDetails: "full"` answers what the webhook would have sent. It reads one to two days back, to its `historyFloor`: for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too.
 
 | `status` | `status_reason` | What to do |
 |---|---|---|

@@ -273,7 +273,7 @@ On a build without `fee_payer` you may add instructions before you sign. Put the
 | -32098 | 200 | `swap route's token hook admits only a wallet holding its gate token` | As for `quote`'s `-32098`: final for this wallet. |
 | -32099 | 200 | `swap route has a hook account the builder cannot derive` | Final: stop for this token. |
 | -32055 | 200 | `swap route needs more accounts than the quote's account cap` | Already re-routed once under the cap. Quote again with a higher `maxAccounts` (at most 64) or a smaller `amount_in`. |
-| -32093 | 200 or 503 | `swap upstream refused for an unmapped reason` | `error.data` = `{status, code}`. At HTTP 200, act on `error.data.code` (rules at the top; with `xmm: 0` after `xmm_leg_unlandable`). At HTTP 503, retry with backoff. |
+| -32093 | 200 or 503 | `swap upstream refused for an unmapped reason`; for `lamports_short`, `the wallet does not hold enough SOL for this swap` | `error.data` = `{status, code}`. At HTTP 200, act on `error.data.code` (rules at the top; with `xmm: 0` after `xmm_leg_unlandable`). At HTTP 503, retry with backoff. |
 | -32094 | 503 | `swap upstream returned a floor that is not the one sent` | Retry once with backoff. If it repeats, quote again. |
 | -32065 | 200 | `swap quote floor is zero` | Final for this quote: its floor is zero at this amount and slippage. Quote a larger `amount_in` or a wider `slippage_bps`. |
 | -32056, -32058 … -32064, -32066 … -32073, -32075 … -32080 | 503 | the build disagrees with its quote | Quote again. |
