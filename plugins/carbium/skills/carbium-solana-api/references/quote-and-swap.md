@@ -2,26 +2,28 @@
 
 Contents, with the line each part starts on in this file:
 
-- `quote`: params: line 40
-- Venue families (`dex` labels): line 60
-- `quote`: result: line 105
-- On-chain router fee (`platformFee`): line 138
-- Integrator fee (`integratorFee`): line 153
-- `quote`: errors: line 165
-  - `-32051` `error.data.why`: what an agent can act on: line 189
-- `swap`: params: line 220
-- `swap`: result: line 229
-- Signing, sending and confirming: line 263
-- Adding a tip or an instruction of your own: line 272
-- `swap`: refusals: line 276
-- Moving off `GET /cq1/quote`: line 307
-- `prices`: line 322
-- `priceSubscribe`: line 332
-- `health`: line 350
-- Quote plans and what counts: line 354
-- Agent checklist (quote plane): line 372
+- `quote`: params: line 42
+- Venue families (`dex` labels): line 62
+- `quote`: result: line 107
+- On-chain router fee (`platformFee`): line 140
+- Integrator fee (`integratorFee`): line 155
+- `quote`: errors: line 167
+  - `-32051` `error.data.why`: what an agent can act on: line 191
+- `swap`: params: line 222
+- `swap`: result: line 231
+- Signing, sending and confirming: line 265
+- Adding a tip or an instruction of your own: line 274
+- `swap`: refusals: line 278
+- Moving off `GET /cq1/quote`: line 309
+- `prices`: line 324
+- `priceSubscribe`: line 334
+- `health`: line 352
+- Quote plans and what counts: line 356
+- Agent checklist (quote plane): line 374
 
-The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`. `POST /quote` is not an endpoint, so put the method name in the JSON body. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
+Links from this file to other files: #quotes-over-grpc-carbon-quotes is in references/quotes-over-grpc.md.
+
+The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`, served over gRPC too ([Quotes over gRPC](#quotes-over-grpc-carbon-quotes)). `POST /quote` is not an endpoint, so put the method name in the JSON body. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
 
 Rules an agent must follow:
 - Send one quote-plane call per HTTP request. A batch that contains `quote`, `swap` or `prices` is refused whole with HTTP 400 `-32600 "quote is not batchable"`, and each element of the batch gets that error. A batch with `health` gets the same, with `-32602`.

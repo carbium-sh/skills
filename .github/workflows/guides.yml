@@ -1,6 +1,6 @@
 name: guides
 # Compares the published guides with the copies the skills are built from: carbium.sh/skill.md, every area file it
-# links (carbium.sh/skill/<area>.md), the DCA guide and its check.mjs; and npm's latest @carbium packages with PINS
+# links (carbium.sh/skill/<area>.md), the gRPC contract, the DCA guide and its check.mjs; and npm's latest @carbium packages with PINS
 # in scripts/build-skills.py. A scheduled run that fails opens an issue: fetch the guides or raise the pin, rebuild and
 # raise the version (README, "Regenerate the skills").
 on:
@@ -22,13 +22,14 @@ jobs:
           curl -fsSL --retry 3 https://carbium.sh/skill.md -o carbium-skill.md
           curl -fsSL --retry 3 https://carbium.io/docs/dca/skill.md -o carbium-dca-skill.md
           curl -fsSL --retry 3 https://carbium.io/docs/dca/check.mjs -o carbium-dca-skill-check.mjs
+          curl -fsSL --retry 3 https://carbium.sh/proto/carbium/quotes/v1/quotes.proto -o carbium-skill-quotes.proto
           for url in $(grep -o 'https://carbium\.sh/skill/[a-z0-9-]*\.md' carbium-skill.md | sort -u); do
             curl -fsSL --retry 3 "$url" -o "carbium-skill-$(basename "$url")"
           done
           differs=0
           [ "$(ls carbium-*.md)" = "$(cd source && ls carbium-*.md)" ] \
             || { echo "the files carbium.sh/skill.md links are not the copies in source/"; differs=1; }
-          for guide in carbium-*.md carbium-dca-skill-check.mjs; do
+          for guide in carbium-*.md carbium-dca-skill-check.mjs carbium-skill-quotes.proto; do
             cmp -s "$guide" "source/$guide" || { echo "$guide is no longer the copy in source/"; differs=1; }
           done
           for package in @carbium/mcp @carbium/sdk; do

@@ -5,7 +5,7 @@ description: "Carbium's Solana mainnet API at services.carbium.sh: JSON-RPC, DAS
 
 # Carbium Solana API
 
-One domain, `services.carbium.sh`, standard TLS, Solana mainnet: port 443 for RPC, DAS, WebSocket and quote, port 9443 for the Carbon Stream.
+One domain, `services.carbium.sh`, standard TLS, Solana mainnet: port 443 for RPC, DAS, WebSocket and quote, port 9443 for the Carbon Stream, 2053 for quotes over gRPC.
 One service key (`c_serv_…`) works on RPC, DAS, WebSocket, quote and the Carbon Stream, within its plan and scopes; the Account API takes a session or a `c_acct_` key. This file holds what the planes share; each area's file holds the rest.
 
 By area, each file on its own: [RPC](references/rpc.md), [DAS](references/das.md), [Quote and router](references/quote-and-swap.md), [Carbon Stream](references/carbon-stream.md), [WebSocket](references/websocket.md), [Webhooks](references/webhooks.md), [Account](references/account-and-billing.md).
@@ -32,14 +32,15 @@ With no key, a few reads and the quote API answer 30 calls a minute per IP addre
 | RPC, DAS and quote (`quote`, `swap`, `prices`, `health`) | `https://services.carbium.sh` | header `x-api-key` |
 | WebSocket | `wss://services.carbium.sh` | header `x-api-key` |
 | Carbon Stream (gRPC) | `https://services.carbium.sh:9443` | metadata `x-token` |
+| Quotes over gRPC (Carbon Quotes) | `services.carbium.sh:2053` | metadata `x-token` |
 | Account API | `https://carbium.sh/v1` | `Authorization: Bearer c_acct_…` |
 
-Send the full key (`c_serv_…`): the `c_serv_xxxx` prefix the dashboard lists is only a label and gets a 401. Prefer the `x-api-key` header; a browser WebSocket, which cannot set headers, uses `?api-key=` or the `api-key.<KEY>` subprotocol, and the Carbon Stream reads only `x-token` or `Authorization` (Bearer).
+Send the full key (`c_serv_…`): the `c_serv_xxxx` prefix the dashboard lists is only a label and gets a 401. Prefer the `x-api-key` header; a browser WebSocket uses `?api-key=` or the `api-key.<KEY>` subprotocol, and the Carbon Stream reads only `x-token` or `Authorization` (Bearer).
 
 A first call:
 
-```sh
-export CARBIUM_KEY='c_serv_...'
+```bash
+read -rs CARBIUM_KEY && export CARBIUM_KEY   # paste your key
 curl https://services.carbium.sh -H "x-api-key: $CARBIUM_KEY" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getSlot"}'
 ```
 
@@ -57,10 +58,10 @@ The runnable file and the paid path: "Agents: onboard yourself with only a Solan
 
 ## Products
 
-- **RPC** ([rpc.md](references/rpc.md)): Solana JSON-RPC at `https://services.carbium.sh`, at most 50 KB a body and 100 calls a batch, of which at most 2 may need a validator [permit](references/rpc.md). Send scans (`getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`), `getSupply`, `getLargestAccounts` and `getTransactionsForAddress` alone; a scan takes at most 4 filters and answers at most 10,000 accounts, with no paging. getPriorityFeeEstimate and qn_estimatePriorityFees must be sent alone, and DAS methods may be batched only with other DAS methods; anything else gets 400 -32602 `this method is not batchable`. History is bounded: `getSignaturesForAddress` reaches back up to 30 days, and `getTransaction` and `getBlock` end at the ledger floor that `getFirstAvailableBlock` reads.
+- **RPC** ([rpc.md](references/rpc.md)): Solana JSON-RPC, at most 50 KB a body and 100 calls a batch, of which at most 2 may need a validator [permit](references/rpc.md). Send scans (`getProgramAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate`), `getSupply`, `getLargestAccounts` and `getTransactionsForAddress` alone; a scan takes at most 4 filters and answers at most 10,000 accounts, with no paging. getPriorityFeeEstimate and qn_estimatePriorityFees must be sent alone, and DAS methods may be batched only with other DAS methods; anything else gets 400 -32602 `this method is not batchable`. History is bounded: `getSignaturesForAddress` reaches back up to 30 days, and `getTransaction` and `getBlock` end at the ledger floor that `getFirstAvailableBlock` reads.
 - **DAS** ([das.md](references/das.md)): `getAsset`, `getAssetsByOwner`, `searchAssets`, `getTokenAccounts` and six more on the RPC endpoint. They need the key's `das` scope.
-- **WebSocket** ([websocket.md](references/websocket.md)): Solana's subscriptions at `wss://services.carbium.sh`; one socket carries up to 1,000 subscriptions, routed by `params.subscription`. After any reconnect, resubscribe everything and re-read state over RPC; answer pings. `accountSubscribe` notifies for wallets and for accounts of the programs in https://carbium.sh/stream-programs.txt; for any other account it stays silent.
-- **Carbon Stream** ([stream.md](references/carbon-stream.md)): Yellowstone gRPC at `https://services.carbium.sh:9443` for DEV, BUSINESS and PRO keys (FREE is refused). Put the whole filter set in the first request, ping every 10 s, raise the receive limit to 64 MiB, and seed state over RPC first, since there is no startup snapshot. An `account` list follows wallets' balances, `transactions.accountInclude` their transactions.
+- **WebSocket** ([websocket.md](references/websocket.md)): Solana's subscriptions; one socket carries up to 1,000 subscriptions, routed by `params.subscription`. After any reconnect, resubscribe everything and re-read state over RPC; answer pings. `accountSubscribe` notifies for wallets and for accounts of the programs in https://carbium.sh/stream-programs.txt; for any other account it stays silent.
+- **Carbon Stream** ([stream.md](references/carbon-stream.md)): Yellowstone gRPC for DEV, BUSINESS and PRO keys (FREE is refused). Put the whole filter set in the first request, ping every 10 s, raise the receive limit to 64 MiB, and seed state over RPC first, since there is no startup snapshot. An `account` list follows wallets' balances, `transactions.accountInclude` their transactions.
 - **Webhooks** ([webhooks.md](references/webhooks.md)): a signed HTTPS `POST` to your address for each finalized transaction that touches your Solana addresses, on the DEV, BUSINESS and PRO plans. Manage them at `https://carbium.sh/v1/webhooks` with a session or an account API key, never a service key.
 - **Quote and router** ([quote.md](references/quote-and-swap.md)): `quote` returns a route across 31 on-chain venue families; call `swap` within 30 s for one unsigned transaction, then check it, sign it as `user_pubkey` only, instructions unchanged, and send it with `skipPreflight: true`. On expiry or an on-chain slippage failure (`Custom:6004`), quote again. Any `platformFee` or `integratorFee` is already inside `destAmountOut` and `minAmountOut`.
 - **Account API** ([account.md](references/account-and-billing.md)): `https://carbium.sh/v1` with a session or an account API key (`Authorization: Bearer c_acct_…`): service keys, IP allowlists, per-method caps, webhooks and usage. An account API key cannot buy a plan or a paid module, pay by card or cancel anything; a Full control key can add credits to a running paid plan in USDC or USDT.
@@ -73,7 +74,7 @@ Plans, prices and each plan's limits: [pricing.md](https://carbium.sh/pricing.md
 
 Read every answer in this order: the HTTP status, then `error.data.reason` (present on refusals, with `retryable`), then `error.code`. Never branch on the code alone: seven codes collide with the validator's own (`-32001`, `-32002`, `-32004`, `-32005`, `-32010`, `-32011`, `-32012`).
 
-Retry only what waiting can fix: a 429, a 5xx on a read, the validator's not-yet codes at HTTP 200 (`-32004` block not available, `-32014` block status not yet available, `-32016` minimum context slot not reached), and `getTransactionsForAddress`'s `-32602` `the walk read no history`. Never resend a 502 `das upstream response too large` (over 8 MiB) unchanged: ask for less. A 504 upstream_slow means the scan ran past 90 s or 64 MiB: narrow it and never resend it unchanged; only a 504 gateway timeout on an idempotent read may be retried once.
+Retry only what waiting can fix: a 429, a 5xx on a read, the validator's not-yet codes at HTTP 200 (`-32004` block not available, `-32014` block status not yet available, `-32016` minimum context slot not reached), and `getTransactionsForAddress`'s `-32602` `the walk read no history` that names no token filter. Never resend a 502 `das upstream response too large` (over 8 MiB) unchanged: ask for less. A 504 upstream_slow means the scan ran past 90 s or 64 MiB: narrow it; only a 504 gateway timeout on an idempotent read may be retried once.
 
 Backoff: wait the larger of the server's hint (retry-after-ms, else Retry-After × 1000) and 250 ms doubling to 4 s, plus 0 to 250 ms of jitter, for at most 4 attempts.
 
@@ -142,6 +143,7 @@ Every other section of the guide is its own file under `references/`. Open the o
 | DAS: getAsset, getAssets, getAssetBatch, getAssetsByOwner, getAssetsByGroup, getAssetsByCreator, getAssetsByAuthority, searchAssets, getNftEditions, getTokenAccounts | [references/das.md](references/das.md) | Quick start; A client with retries; Rules; Limits; Coverage; Errors; Checklist |
 | Quote and router | [references/quote-and-swap.md](references/quote-and-swap.md) | `quote`: params; Venue families; `quote`: result; On-chain router fee; Integrator fee; `quote`: errors; `-32051` `error.data.why`: what an agent can act on; `swap`: params; `swap`: result; Signing, sending and confirming; Adding a tip or an instruction of your own; `swap`: refusals; Moving off `GET /cq1/quote`; `prices`; `priceSubscribe`; `health`; Quote plans and what counts; Agent checklist |
 | Recipe: quote, swap, check, sign, send, confirm | [references/quote-and-swap-recipe.md](references/quote-and-swap-recipe.md) |  |
+| Quotes over gRPC | [references/quotes-over-grpc.md](references/quotes-over-grpc.md) | Fields; Refusals; Check, then sign; Make a client |
 | Carbon Stream | [references/carbon-stream.md](references/carbon-stream.md) | Endpoint and auth; Who can stream, and how many streams; The Subscribe request: rules an agent must follow; Filters served; What data exists: coverage; Fields that are refused; from_slot replay; Keepalive: ping and pong; Billing; Errors and what to do; Unary helpers; Reading frames in JS; Robust client; grpcurl |
 | WebSocket | [references/websocket.md](references/websocket.md) | Rules an agent must follow; Auth carriers; Handshake refusals; Limits; Billing; Subscription methods served; Coverage: what each subscription actually sees; blockSubscribe; signatureSubscribe semantics; Errors inside an open socket; Server close codes; Quick start; Robust client |
 | Webhooks | [references/webhooks.md](references/webhooks.md) | Rules an agent must follow; Calls; Delivery; Retries and statuses; Delivery log and test event |

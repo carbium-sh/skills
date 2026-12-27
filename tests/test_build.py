@@ -16,6 +16,7 @@ SCRIPT = ROOT / "scripts" / "build-skills.py"
 SOURCE = ROOT / "source" / "carbium-skill.md"
 DCA_SOURCE = ROOT / "source" / "carbium-dca-skill.md"
 DCA_CHECK = ROOT / "source" / "carbium-dca-skill-check.mjs"
+CONTRACT = ROOT / "source" / "carbium-skill-quotes.proto"
 PLUGIN = ROOT / "plugins" / "carbium"
 SKILLS = PLUGIN / "skills"
 MAIN = "carbium-solana-api"
@@ -76,6 +77,7 @@ def build_with(guide=None, before=None, source=SOURCE, areas=None, **settings):
             if guide is not None or areas:
                 source = Path(tmp) / "skill.md"
                 (Path(tmp) / "skill-check.mjs").write_bytes(DCA_CHECK.read_bytes())
+                (Path(tmp) / "skill-quotes.proto").write_bytes(CONTRACT.read_bytes())
                 source.write_text(GUIDE if guide is None else guide, encoding="utf-8")
                 for area in AREAS:
                     text = (areas or {}).get(area, area_text(area))
@@ -349,7 +351,9 @@ class Declared(unittest.TestCase):
                            ("npm i -D ws", "an install without an exact version"),
                            ("pnpm add ws", "an install without an exact version"),
                            ("npx skills add x", "an install without an exact version"),
-                           ("yarn add ws@8.23.4 left-pad", "an install without an exact version")):
+                           ("yarn add ws@8.23.4 left-pad", "an install without an exact version"),
+                           ("pip install grpcio", "a pip or go install without an exact version"),
+                           ("go install example.com/x@latest", "a pip or go install without an exact version")):
             with self.subTest(line=line):
                 self.assertIn(f"holds {what}: ", build_with(insert(GUIDE, "## Products", [line]))[0])
         self.assertEqual(build_with(insert(GUIDE, "## Products", ["curl -s https://example.com -H \"a: <b>\" -d '{\"a\":<b>}'"]))[0], "")
@@ -364,6 +368,9 @@ class Declared(unittest.TestCase):
             source = Path(tmp) / "skill.md"
             source.write_bytes(DCA_SOURCE.read_bytes())
             self.assertIn("skill-check.mjs: missing; it is the copy of https://carbium.io/docs/dca/check.mjs", build_with(source=source)[0])
+
+    def test_the_grpc_contract_is_its_source_byte_for_byte(self):
+        self.assertEqual((SKILLS / MAIN / "proto" / "carbium" / "quotes" / "v1" / "quotes.proto").read_bytes(), CONTRACT.read_bytes())
 
     def test_the_example_script_is_the_block_in_the_full_example(self):
         text = (SKILLS / "carbium-dca" / "references" / "full-example.md").read_text(encoding="utf-8")

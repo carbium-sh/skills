@@ -113,7 +113,7 @@ function verify(secret, h, raw) {
 - Events over your plan's deliveries a second, or sent while the account is out of credits, wait in the queue and spend no try. The queue holds 10,000 events or 64 MiB per webhook; past that the oldest are dropped.
 - A webhook takes at most 200 transactions of one slot, the first in block order; the rest of that slot are not sent.
 - A paused webhook keeps its queue and captures nothing new; a delete or the switch-off drops the queue.
-- A long outage on our side, or the chain not finalizing for more than 1,024 slots, can skip transactions without notice: reconcile with `getTransactionsForAddress`, for a wallet with `filters: {tokenAccounts: "balanceChanged"}` so its token payments are listed too; `transactionDetails: "full"` answers what the webhook would have sent. It reads one to two days back, to its `historyFloor`: for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too.
+- A long outage on our side, or the chain not finalizing for more than 1,024 slots, can skip transactions without notice: reconcile with `getTransactionsForAddress`, for a wallet with `filters: {tokenAccounts: "balanceChanged"}` so its token payments are listed too; `transactionDetails: "full"` answers what the webhook would have sent. It reads one to two days back, to its `historyFloor`: for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too; that finds signatures only, and none for a token account closed since.
 
 | `status` | `status_reason` | What to do |
 |---|---|---|

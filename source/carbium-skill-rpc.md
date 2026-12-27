@@ -279,7 +279,7 @@ Validator answers (HTTP 200, agave's codes, passed through):
 
 ### JavaScript clients
 
-Fetch wrapper (Node 18+, no dependencies). It retries only what waiting can fix: a 429 unless `retryable: false`, a 5xx on a read (a 504 `gateway timeout` once, never `upstream_slow`), the validator's not-yet codes at HTTP 200 (`-32004` block not available, `-32014` block status not yet available, `-32016` minimum context slot not reached) and its `-32005` node behind, and `the walk read no history`. It waits the larger of the server's hint and 250 ms doubling to 4 s, plus 0 to 250 ms of jitter, for at most 4 attempts.
+Fetch wrapper (Node 18+, no dependencies). It retries only what waiting can fix: a 429 unless `retryable: false`, a 5xx on a read (a 504 `gateway timeout` once, never `upstream_slow`), the validator's not-yet codes at HTTP 200 (`-32004` block not available, `-32014` block status not yet available, `-32016` minimum context slot not reached) and its `-32005` node behind, and `the walk read no history` unless it names a token filter. It waits the larger of the server's hint and 250 ms doubling to 4 s, plus 0 to 250 ms of jitter, for at most 4 attempts.
 
 ```js
 // carbium-rpc.mjs
@@ -320,7 +320,7 @@ export async function rpc(method, params = [], { write = false, maxRetries = 3 }
       (res.status === 429 && e.data?.retryable !== false) ||
       (!write && (res.status === 502 || res.status === 503 || (res.status === 504 && e.message !== "upstream_slow" && attempt === 0))) ||
       (res.status === 200 && [-32004, -32005, -32014, -32016].includes(e.code)) ||
-      (res.status === 200 && e.code === -32602 && e.message?.startsWith("the walk read no history"));
+      (res.status === 200 && e.code === -32602 && e.message?.startsWith("the walk read no history") && !e.message.startsWith("the walk read no history: a token filter"));
     if (!retry || attempt >= maxRetries) throw new RpcError(res.status, e);
     await sleep(delayMs(res, attempt));
   }

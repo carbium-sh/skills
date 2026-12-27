@@ -13,7 +13,8 @@ gets a file of its own). Every body line of the guide lands in exactly one file.
 own at one commit, so four things differ from the guide: the texts in EDITS, an exact version from PINS on
 every package an install line names, links to the guide's own files made local, and a description that is not
 quoted is double-quoted, so that it parses as YAML. The DCA skill also gets its two scripts: check.mjs, a byte
-copy of source/carbium-dca-skill-check.mjs, and example.mjs, the block of that name in the guide. The build
+copy of source/carbium-dca-skill-check.mjs, and example.mjs, the block of that name in the guide. The API skill
+gets the gRPC contract, a byte copy of source/carbium-skill-quotes.proto. The build
 adds only navigation: the Reference files table in SKILL.md, a contents list at the top of each reference,
 one line in a file whose # links name headings in other files saying which file holds each, and a line where
 a split part was. A # link names a heading that may be in another file of the skill. Then the script checks its
@@ -98,7 +99,9 @@ GUIDES = {
         "splits": {
             "Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)":
                 "references/quote-and-swap-recipe.md",
+            "Quotes over gRPC (Carbon Quotes)": "references/quotes-over-grpc.md",
         },
+        "copies": {"proto/carbium/quotes/v1/quotes.proto": "https://carbium.sh/proto/carbium/quotes/v1/quotes.proto"},
     },
     "carbium-dca": {
         "sections": [
@@ -126,9 +129,12 @@ GUIDES = {
 PINS = {
     "@carbium/mcp": "0.1.15",
     "@carbium/sdk": "0.2.10",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
     "@solana/kit": "8.7.0",
     "@solana/web3.js": "3.2.1",
     "@triton-one/yellowstone-grpc": "8.0.0",
+    "protobufjs": "8.8.1",
     "ws": "8.23.4",
 }
 
@@ -140,6 +146,52 @@ EDITS = {
         (" (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).", "."),
         ("// npm i @triton-one/yellowstone-grpc@8",
          "// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8"),
+        # What older payments leave out is said where the reader asks for them.
+        ("For older payments, up to 30 days, ask `getSignaturesForAddress` with each token account.",
+         "For older payments, up to 30 days, ask `getSignaturesForAddress` with the wallet and each token account it has now."
+         " That list is not complete: payments into an account closed since are missing, and below `historyFloor`"
+         " `getTransaction` answers `null`, so you get signatures without amounts. Say so when you report it."),
+        ("for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too.",
+         "for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too; that finds signatures"
+         " only, and none for a token account closed since."),
+        # grpc-js names a value it refuses in its error, so a key with a stray line end would be printed.
+        ('if (process.env.CARBIUM_KEY) meta.set("x-token", process.env.CARBIUM_KEY);',
+         'const key = process.env.CARBIUM_KEY?.trim();\n'
+         'if (/[^!-~]/.test(key ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // grpc-js would print the key\n'
+         'if (key) meta.set("x-token", key);'),
+        ("Not answered in time, by the service or by your client's own deadline. Send the call again. |",
+         "Not answered in time, by the service or by your client's own deadline. Send the call again once, then stop. A `Swap`"
+         " whose quote is over 30 s old needs a new quote. |"),
+        # The gRPC contract is a file of this skill, and the Python and Go lines get exact versions here.
+        ("- Contract: [quotes.proto](https://carbium.sh/proto/carbium/quotes/v1/quotes.proto).",
+         "- Contract: `proto/carbium/quotes/v1/quotes.proto` in this skill's folder."),
+        ("""Get the file and ask a first quote (0.01 SOL to USDC):
+
+```bash
+curl -s --create-dirs -o proto/carbium/quotes/v1/quotes.proto https://carbium.sh/proto/carbium/quotes/v1/quotes.proto
+""", """Copy the skill's `proto/` folder beside your code and ask a first quote (0.01 SOL to USDC):
+
+```bash
+SKILL=/path/to/this/skill
+cp -r "$SKILL/proto" .
+"""),
+        ("the file from `proto/`, where the first command put it.", "the contract from the copy of `proto/`."),
+        # That part is a file of its own here, so what it finds above it is in another file.
+        ("the no-key allowance per IP address at the top of this file, one allowance for both ways.",
+         "the no-key allowance per IP address at the top of `references/quote-and-swap.md`, one allowance for both ways."),
+        ("and the rules in the tables above hold for them.", "and the rules in the tables of `references/quote-and-swap.md` hold for them."),
+        ("The rules for a name not listed (top of this file) hold here too.",
+         "The rules for a name not listed (top of `references/quote-and-swap.md`) hold here too."),
+        ("so the refusal tables above apply, and with", "so the refusal tables of `references/quote-and-swap.md` apply, and with"),
+        ("are the ones the rules at the top of this file call final, and `gasless_out_short`",
+         "are the ones the rules at the top of `references/quote-and-swap.md` call final, and `gasless_out_short`"),
+        ("with the backoff of the JSON-RPC recipe where it is unset", "with the backoff of `references/quote-and-swap-recipe.md` where it is unset"),
+        ('and the rules of "Signing, sending and confirming" hold:', 'and the rules of "Signing, sending and confirming" in `references/quote-and-swap.md` hold:'),
+        ("pip install grpcio grpcio-tools grpcio-status`", "pip install grpcio==1.86.1 grpcio-tools==1.86.1 grpcio-status==1.86.1`"),
+        ("cmd/protoc-gen-go@latest", "cmd/protoc-gen-go@v1.36.12"),
+        ("cmd/protoc-gen-go-grpc@latest", "cmd/protoc-gen-go-grpc@v1.6.2"),
+        ("go mod tidy   # once main.go is there",
+         "go get google.golang.org/grpc@v1.85.0 google.golang.org/protobuf@v1.36.12\ngo mod tidy   # once main.go is there"),
     ],
     "carbium-dca": [
         # The prompt and the install command fetch the live guide; the reader already has this skill.
@@ -232,6 +284,7 @@ REFUSED = [
     ("the address of a live guide", re.compile(r"carbium\.sh/(?:skill|sdk)|carbium\.io/docs/dca")),
     ("a curl that saves a file",
      re.compile(r"\bcurl\b(?:[^\n\\]|\\\n|\\.)*?\s(?:-\w*[oO]\b|--output\b|--remote-name\b|>+ ?[\w~/.$])")),
+    ("a pip or go install without an exact version", re.compile(r"@latest\b|\bpip3? install (?![^\n`]*==)")),
     ("an install without an exact version",
      re.compile(rf"\bnpx\b(?!(?: -y)?{EXACT})"
                 rf"|\b(?:npm (?:i|install|add|exec)|pnpm (?:add|dlx)|yarn (?:add|dlx)|bun add|bunx)\b(?!{EXACT}+(?! +[@a-z\\]))")),

@@ -82,6 +82,7 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
 - `source/carbium-skill.md`, `source/carbium-skill-<area>.md` (one per area file it links) and
   `source/carbium-dca-skill.md`: the copies of the guides the skills are built from.
 - `source/carbium-dca-skill-check.mjs`: the copy of the DCA guide's `check.mjs`.
+- `source/carbium-skill-quotes.proto`: the copy of the gRPC contract of quote, swap, prices and health.
 - `scripts/build-skills.py`: the build. `tests/`: its tests.
 
 ## Regenerate the skills
@@ -96,6 +97,7 @@ for url in $(grep -o 'https://carbium\.sh/skill/[a-z0-9-]*\.md' source/carbium-s
 done
 curl -fsS https://carbium.io/docs/dca/skill.md -o source/carbium-dca-skill.md
 curl -fsS https://carbium.io/docs/dca/check.mjs -o source/carbium-dca-skill-check.mjs   # read what changed in it
+curl -fsS https://carbium.sh/proto/carbium/quotes/v1/quotes.proto -o source/carbium-skill-quotes.proto
 python3 scripts/build-skills.py source/carbium-skill.md source/carbium-dca-skill.md
 python3 -m unittest discover -s tests
 ```
@@ -104,7 +106,8 @@ Then raise the patch version in the same commit, the same in every manifest that
 files and the Claude Code and Cursor marketplace files). Claude Code keeps an installed plugin on its cached copy until
 that version changes. The tests fail when the versions differ, and CI fails when the skills changed and the version
 did not. After the push, tag the commit `v<version>` and publish a GitHub release for the tag. A daily run compares
-carbium.sh/skill.md, every area file it links, the DCA guide and its `check.mjs` with the copies here, and npm's latest
+carbium.sh/skill.md, every area file it links, the gRPC contract, the DCA guide and its `check.mjs` with the copies here,
+and npm's latest
 `@carbium/mcp` and `@carbium/sdk` with the versions in `PINS`. It opens an issue when one differs or an area file is
 added or dropped.
 
@@ -117,12 +120,14 @@ The build changes the guides' text in these ways and no others:
 - Every package the skills install or start gets the exact version in the `PINS` table of the script. A package that
   is not in the table stops the build.
 - The texts in the `EDITS` table of the script replace the guide's. The DCA check and example come from the skill's
-  folder, the example runs with a wallet of its own, and text from strangers is data there too. What fetches or installs
+  folder, the gRPC contract from the API skill's, the example runs with a wallet of its own, and text from strangers is
+  data there too. What fetches or installs
   the live guides is gone. The build stops when the guide no longer has a text the table replaces.
 - A front matter description that is not quoted gets double quotes, so it parses as YAML.
 
 It writes two scripts into `carbium-dca`: `check.mjs`, a byte copy of `source/carbium-dca-skill-check.mjs`, and
-`example.mjs`, the code block of that name in the guide.
+`example.mjs`, the code block of that name in the guide. `carbium-solana-api` gets the gRPC contract under `proto/`, a byte
+copy of `source/carbium-skill-quotes.proto`.
 
 The build needs only the standard library of Python 3. It reads `source/carbium-skill.md` and the area files it links
 as one guide: the index, then each area file's sections in the order its `GUIDES` entry lists the areas. It leaves
