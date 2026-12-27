@@ -17,11 +17,11 @@ Contents, with the line each part starts on in this file:
 
 Accounts, keys and payments live on the dashboard at `https://carbium.sh` (pages KEYS, MODULES and ACCOUNT); its keys work on `services.carbium.sh`. Every call below is its API on `https://carbium.sh`, and an agent can make them all with only a Solana keypair (Agents, below). A call takes the session (`Authorization: Bearer <session token>`) or, where the Calls table allows, an account API key (`Authorization: Bearer c_acct_...`); a service key (`c_serv_...`) is refused. A JSON body needs `Content-Type: application/json`, else the call answers 415 with the plain-text body `` Expected request with `Content-Type: application/json` ``; a call with no body needs no header. Errors come back as `{"error": "<code>", "message": "<text>"}`:
 
-- 400 `bad_request`: fix the body as the message says. A body that is not valid JSON answers 400, and one with a missing or wrong-typed field 422, each as plain text naming the problem.
+- 400 `bad_request`: fix the body as the message says. A body that is not valid JSON answers 400, and one with a missing or wrong-typed field 422, each as plain text naming the problem; the webhook calls and a key's allowlist answer 400 as JSON for both.
 - 401 `unauthorized`: sign in again. With an account API key: the key is unknown, revoked or expired, or the call is closed to keys.
 - 403 `forbidden`, 404 `not_found` (also for a key that is not on your account), 409 `conflict`: the message names the cause.
-- 429 `rate_limited`: back off, then retry. A 429 to an account API key carries `Retry-After` in seconds; the others carry no retry hint.
-- 503 `upstream`: make the same call again.
+- 429 `rate_limited`: back off, then retry. A 429 for more than 600 calls of an account API key, or 20 wrong keys from an address, in 10 minutes carries `Retry-After` in seconds; the others carry no retry hint.
+- 500 `internal`, 503 `upstream` or no answer: make the same call again. After a `POST` that makes a key or a webhook, list them first: it may be there.
 
 ### Agents: onboard yourself with only a Solana keypair
 

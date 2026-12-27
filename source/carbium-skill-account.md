@@ -9,11 +9,11 @@ Auth, errors, retry and limits that every area shares: https://carbium.sh/skill.
 
 Accounts, keys and payments live on the dashboard at `https://carbium.sh` (pages KEYS, MODULES and ACCOUNT); its keys work on `services.carbium.sh`. Every call below is its API on `https://carbium.sh`, and an agent can make them all with only a Solana keypair (Agents, below). A call takes the session (`Authorization: Bearer <session token>`) or, where the Calls table allows, an account API key (`Authorization: Bearer c_acct_...`); a service key (`c_serv_...`) is refused. A JSON body needs `Content-Type: application/json`, else the call answers 415 with the plain-text body `` Expected request with `Content-Type: application/json` ``; a call with no body needs no header. Errors come back as `{"error": "<code>", "message": "<text>"}`:
 
-- 400 `bad_request`: fix the body as the message says. A body that is not valid JSON answers 400, and one with a missing or wrong-typed field 422, each as plain text naming the problem.
+- 400 `bad_request`: fix the body as the message says. A body that is not valid JSON answers 400, and one with a missing or wrong-typed field 422, each as plain text naming the problem; the webhook calls and a key's allowlist answer 400 as JSON for both.
 - 401 `unauthorized`: sign in again. With an account API key: the key is unknown, revoked or expired, or the call is closed to keys.
 - 403 `forbidden`, 404 `not_found` (also for a key that is not on your account), 409 `conflict`: the message names the cause.
-- 429 `rate_limited`: back off, then retry. A 429 to an account API key carries `Retry-After` in seconds; the others carry no retry hint.
-- 503 `upstream`: make the same call again.
+- 429 `rate_limited`: back off, then retry. A 429 for more than 600 calls of an account API key, or 20 wrong keys from an address, in 10 minutes carries `Retry-After` in seconds; the others carry no retry hint.
+- 500 `internal`, 503 `upstream` or no answer: make the same call again. After a `POST` that makes a key or a webhook, list them first: it may be there.
 
 ### Agents: onboard yourself with only a Solana keypair
 
@@ -48,13 +48,13 @@ Limits an agent must know:
 - Sign up from the address you will call from. A sign-up from a Tor exit, a network on Spamhaus ASN-DROP or a subnet Carbium denied answers 403 `signup refused (tor_exit)`, `signup refused (asn_drop)` or `signup refused (subnet_denied)`.
 - A free account refused with `rate limit exceeded` at least 60 times an hour in 20 of the last 24 hours is suspended; its keys then answer 401 `api key suspended; contact support`.
 
-The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). Add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy that plan too, on carbium.sh only: it pays before the first call and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
+The whole sequence in one TypeScript file (its header says how to run it). `KEYPAIR` is a solana-keygen JSON file (unset: a new keypair). Once the user has said yes to a plan and its price, add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy it too, on carbium.sh only: it pays without asking again, before the first call, and sends the payment through `SOLANA_RPC` (any Solana RPC; `https://api.mainnet-beta.solana.com` when unset).
 
 ```ts
 // Onboard to Carbium with only a Solana keypair (the steps above).
 //   npm i @solana/kit@8.6.0 @noble/hashes@2.4.0
 //   KEYPAIR=~/agent.json node onboard.ts            free account, key and Quote plan (Node 22.18+ runs TypeScript as is)
-//   KEYPAIR=~/agent.json PLAN=starter node onboard.ts    and the Quote API Starter plan (or TIER=dev for an RPC tier)
+//   KEYPAIR=~/agent.json PLAN=starter node onboard.ts    and buys the Quote API Starter plan (or TIER=dev for an RPC tier): only after the user's yes
 import {
   address, createKeyPairSignerFromBytes, generateKeyPairSigner, getAddressEncoder, getBase58Decoder, getBase64EncodedWireTransaction,
   getBase64Encoder, getCompiledTransactionMessageDecoder, getProgramDerivedAddress, getTransactionDecoder, signBytes, signTransaction,
@@ -378,7 +378,7 @@ An account API key lets a script or an agent run the account on `https://carbium
 1. Send `Authorization: Bearer <c_acct_ key>` on every call.
 2. Start with `GET /v1/api-key`. It answers the key's own record (`access`, `scopes`, `expires_at`). Every answer to a live key also carries `x-api-key-expires`: an RFC 3339 time, or `never`. A 401 carries none.
 3. A key cannot make, list or revoke account API keys. A person makes one on the dashboard's ACCOUNT page (Create API key), or a session with `POST /v1/account/api-keys` (Calls, below), for example `{"name": "ci-agent", "access": "full", "expires_in_days": 90, "ip_allow": []}`. Store its `raw_key`, shown once, and never print it. An agent that signed in with its wallet makes its automation's key this way and keeps the wallet out of it.
-4. One key may make 600 calls in each 10-minute window; past that a call answers 429 with `Retry-After`, the seconds left in the window. An address that sends 20 wrong keys in 10 minutes (an IPv6 caller counts by its /64) gets 429 `too many wrong keys from this address` for the rest of that window, its right key included: never guess or cycle keys. An account holds 5 live account API keys, on every plan.
+4. One key may make 600 calls in each 10-minute window; past that a call answers 429 with `Retry-After`, the seconds left in the window. An address that sends 20 wrong keys in 10 minutes (an IPv6 caller counts by its /56) gets 429 `too many wrong keys from this address` for the rest of that window, its right key included: never guess or cycle keys. An account holds 5 live account API keys, on every plan.
 5. Store a service key's `raw_key` when you create or rotate it. A key cannot read it again: `POST /v1/keys/{id}/secret` takes a session.
 6. Card checkout, the billing portal, renewals and removing a module answer 401 to any account API key; `POST /v1/billing/crypto-intent` answers 403 to a Read only key and to a Full control key that asks for a plan or module instead of credits. Do not retry them: tell the person.
 

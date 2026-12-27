@@ -123,16 +123,16 @@ Example: 0.01 SOL to USDC.
 
 ### On-chain router fee (`platformFee`)
 
-The router fee is 5 bps (0.05%): an on-chain fee inside the transaction your software signs and sends. `destAmountOut` is what you receive.
+The router fee is 5 bps (0.05%). Only between two different coins of these six, USDC, USDT, PYUSD, USDG, USD1 and USDS, it is 2 bps (0.02%). It is an on-chain fee inside the transaction your software signs and sends: `platformFee.feeBps` names the rate, and `destAmountOut` is what you receive.
 
 | Route | Fee | How the quote shows it |
 |---|---|---|
 | SOL in (`src_mint` = wSOL) | `floor(amount_in × 5 / 10000)` lamports, taken before the route | `srcAmountIn` = `amount_in` (gross). The hop-0 `inAmount` values add up to `amount_in − fee`. Example: 10,000,000 in gives a fee of 5,000 and the leg routes 9,995,000. |
 | SOL out (`dst_mint` = wSOL) | `floor(gross_out × 5 / 10000)` lamports | `destAmountOut` and `minAmountOut` are net of the fee. The last leg's `outAmount` is gross. Example: leg out 9,144,480, fee 4,572, `destAmountOut` 9,139,908. |
-| USDC or USDT out (no wSOL at either end) | `floor(gross_out × 5 / 10000)` in `dst_mint` | `platformFee.mint` is `dst_mint`; `destAmountOut` and `minAmountOut` are net of the fee. Example: 5 USDC -> USDT, gross 5,004,236, fee 2,502, `destAmountOut` 5,001,734. |
-| Any other token route (no wSOL at either end, destination not USDC or USDT) | `floor(amount_in × 5 / 10000)` in `src_mint`, taken before the route | `platformFee.mint` is `src_mint`. `srcAmountIn` = `amount_in` (gross); the hop-0 `inAmount` values add up to `amount_in − fee`. |
+| USDC or USDT out (no wSOL at either end) | `floor(gross_out × feeBps / 10000)` in `dst_mint` | `platformFee.mint` is `dst_mint`; `destAmountOut` and `minAmountOut` are net of the fee. Example: 5 USDC -> USDT at 2 bps, gross 5,003,342, fee 1,000, `destAmountOut` 5,002,342. |
+| Any other token route (no wSOL at either end, destination not USDC or USDT) | `floor(amount_in × feeBps / 10000)` in `src_mint`, taken before the route | `platformFee.mint` is `src_mint`. `srcAmountIn` = `amount_in` (gross); the hop-0 `inAmount` values add up to `amount_in − fee`. |
 
-The fee is 0, and the quote carries no `platformFee`, in two cases: when it rounds down to 0 atoms (a fee base under 2,000 atoms at 5 bps: `amount_in` when the fee comes off the input, the gross output when it comes off the output), and on a route with no wSOL at either end and a destination other than USDC or USDT, when the input is a Token-2022 mint with a transfer hook program set (an empty hook still pays), frozen by default, or non-transferable. With SOL at either end, or USDC or USDT out, such a token still pays the fee.
+The fee is 0, and the quote carries no `platformFee`, in two cases: when it rounds down to 0 atoms (a fee base under 2,000 atoms at 5 bps, under 5,000 at 2 bps: `amount_in` when the fee comes off the input, the gross output when it comes off the output), and on a route with no wSOL at either end and a destination other than USDC or USDT, when the input is a Token-2022 mint with a transfer hook program set (an empty hook still pays), frozen by default, or non-transferable. With SOL at either end, or USDC or USDT out, such a token still pays the fee.
 
 The fee is paid inside the router instruction of the built transaction, at the quoted bps; there is no separate transfer instruction for it. On SOL out, and on USDC or USDT out with no SOL in, it is a share of the output the route actually delivers, so a fill better than the quote pays slightly more than `platformFee.amount` and a worse one (slippage, or a reroute) slightly less.
 
@@ -355,7 +355,7 @@ Each `quote`, `swap` and `prices` call is one quote (60 cells) against the accou
 
 ### Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)
 
-Pass `dryRun: true` to sign and simulate (`simulateTransaction` with `sigVerify:true`) instead of sending. Leave `cuPrice` unset for the default priority price; set it to pay your own.
+Pass `dryRun: true` to stop before the signature: the checks have simulated the build by then, and its quote and amounts come back for you to show. Pass `minOut`, the least the user said yes to, and `maxPriorityLamports`: a transaction that brings less or pays a higher priority fee is not signed. Leave `cuPrice` unset for the default priority price; set it to pay your own.
 
 ```js
 // carbium-swap.mjs
@@ -419,7 +419,7 @@ export async function confirm(sig, lastValidBlockHeight, pollMs = 1000) {
 }
 
 // quote -> swap -> sign -> send -> confirm. Quotes again (max `rounds`) on a dead quote, expiry, or slippage (6004).
-export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, dryRun = false }) {
+export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, minOut, maxPriorityLamports, dryRun = false }) {
   for (let round = 1; round <= rounds; round++) {
     let q;
     try {
@@ -438,14 +438,14 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
       throw e; // -32098 gate (see e.data), -32099, a final -32093 code, -32602, or 503s that outlived retries
     }
 
-    const check = { user: wallet.publicKey.toBase58(), quote: q };
+    const check = { user: wallet.publicKey.toBase58(), quote: q, ...(minOut ? { minAmountOut: minOut } : {}), ...(maxPriorityLamports ? { maxPriorityLamports } : {}) };
     const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // to check independently, simulate on an RPC another party runs
     const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
     if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
+    if (dryRun) return { quote: q, build: s }; // checked and simulated, not signed
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
     await tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer (web3.js 3 signs asynchronously)
     const wire = Buffer.from(tx.serialize()).toString("base64");
-    if (dryRun) return call("simulateTransaction", [wire, { encoding: "base64", sigVerify: true }]);
 
     const sig = await call("sendTransaction", [wire, { encoding: "base64", skipPreflight: true }]);
     const res = await confirm(sig, s.lastValidBlockHeight);
@@ -467,14 +467,24 @@ import { Keypair } from "@solana/web3.js";
 import { swap } from "./carbium-swap.mjs";
 
 const wallet = await Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WALLET_PATH, "utf8")))); // solana-keygen JSON; web3.js 3 builds it asynchronously
+const { AMOUNT_IN, MIN_OUT, MAX_PRIORITY } = process.env; // what the user said yes to: what leaves, the least that arrives, the most the priority fee may be
 try {
   const r = await swap(wallet, {
     src: "So11111111111111111111111111111111111111112",   // SOL
     dst: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",  // USDC
-    amountIn: 10_000_000,                                  // 0.01 SOL in lamports
-    slippageBps: 50,
+    amountIn: AMOUNT_IN ?? 10_000_000,                     // 0.01 SOL in lamports
+    slippageBps: MIN_OUT ? 25 : 50,                        // tighter after the yes, so that a small move of the price does not undo it
+    rounds: 1,                                             // each further round quotes again, at a new price
+    minOut: MIN_OUT,
+    maxPriorityLamports: Number(MAX_PRIORITY) || undefined,
+    dryRun: !MIN_OUT,                                      // without a yes nothing is signed
   });
-  console.log("landed", r.sig, "slot", r.slot, "got at least", r.build.minAmountOut);
+  if (!MIN_OUT) {
+    const priority = 2 * r.build.priorityFeeLamports; // room for the network's price to move
+    console.log(`not signed. Leaves: ${r.quote.srcAmountIn}. Arrives, at least: ${r.build.minAmountOut}. Fees in lamports: 5000 network, up to ${priority} priority, up to ${r.build.rentLamports} rent.`);
+    console.log(`After the user's yes, run it again with AMOUNT_IN=${r.quote.srcAmountIn} MIN_OUT=${r.build.minAmountOut} MAX_PRIORITY=${priority}`);
+  }
+  else console.log("landed", r.sig, "slot", r.slot, "got at least", r.build.minAmountOut);
 } catch (e) {
   if (e.code === -32051) console.log("no route:", e.data?.why);           // see the why table
   else if (e.code === -32098) console.log("token gate:", e.data);         // hold gate_min of gate_mint
@@ -494,7 +504,7 @@ import {
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
 // keyPair: CryptoKeyPair for user_pubkey (createKeyPairFromBytes)
-// check: { user: its address, quote: q }
+// check: { user: its address, quote: q, minAmountOut: the least the user said yes to }
 // rpc: the recipe's rpc (kit's createSolanaRpc answers bigint balances the check does not read)
 export async function signSwap(b64, keyPair, check, rpc) {
   const why = [...swapRefusals(b64, check), ...(await swapBalanceRefusals(rpc, b64, check))];

@@ -304,8 +304,8 @@ class Declared(unittest.TestCase):
     """The changes the build makes to a guide: EDITS, PINS, local links and the DCA scripts."""
 
     def test_an_edit_the_guide_lost_or_has_twice_fails_the_build(self):
-        old = "-H 'x-api-key: <YOUR_KEY>'"
-        for text, times in ((GUIDE.replace(old, "-H 'x-api-key: KEY'"), 0), (GUIDE.replace(old, f"{old} {old}"), 2)):
+        old = build.EDITS[MAIN][0][0]
+        for text, times in ((GUIDE.replace(old, "; and plugins."), 0), (GUIDE.replace(old, f"{old} {old}"), 2)):
             with self.subTest(times=times):
                 error, _ = build_with(text)
                 self.assertIn(f"EDITS: the guide has this text {times} times, not 1", error)
@@ -591,9 +591,9 @@ class WordForWord(unittest.TestCase):
 
     def test_a_planted_reword_is_caught(self):
         # one line the build leaves as it is, one with a local link, one with a version, one inside an edit
-        for rel, old, new in (("references/rpc.md", "validator", "upstream"), ("SKILL.md", "in the DAS file", "elsewhere"),
+        for rel, old, new in (("references/rpc.md", "validator", "upstream"), ("SKILL.md", "and six more on the RPC endpoint", "and others"),
                               ("references/websocket.md", "// Node 18+, `npm i", "// Node 20+, `npm i"),
-                              ("SKILL.md", "New amounts need a new yes.", "New amounts are fine.")):
+                              ("references/carbon-stream.md", "In a project of its own", "Anywhere")):
             with self.subTest(old=old):
                 files = guide_lines(MAIN)
                 n = next(i for i, row in enumerate(files[rel]) if old in row)

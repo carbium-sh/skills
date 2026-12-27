@@ -3,7 +3,7 @@
 Contents, with the line each part starts on in this file:
 
 
-Pass `dryRun: true` to stop before the signature: the checks have simulated the build by then, and its quote and amounts come back for you to show. Pass `minOut`, the least the user said yes to: a build that brings less is not signed. Leave `cuPrice` unset for the default priority price; set it to pay your own.
+Pass `dryRun: true` to stop before the signature: the checks have simulated the build by then, and its quote and amounts come back for you to show. Pass `minOut`, the least the user said yes to, and `maxPriorityLamports`: a transaction that brings less or pays a higher priority fee is not signed. Leave `cuPrice` unset for the default priority price; set it to pay your own.
 
 ```js
 // carbium-swap.mjs
@@ -67,7 +67,7 @@ export async function confirm(sig, lastValidBlockHeight, pollMs = 1000) {
 }
 
 // quote -> swap -> sign -> send -> confirm. Quotes again (max `rounds`) on a dead quote, expiry, or slippage (6004).
-export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, minOut, dryRun = false }) {
+export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, cuPrice, rounds = 3, minOut, maxPriorityLamports, dryRun = false }) {
   for (let round = 1; round <= rounds; round++) {
     let q;
     try {
@@ -86,11 +86,10 @@ export async function swap(wallet, { src, dst, amountIn, slippageBps = 50, dex, 
       throw e; // -32098 gate (see e.data), -32099, a final -32093 code, -32602, or 503s that outlived retries
     }
 
-    const check = { user: wallet.publicKey.toBase58(), quote: q };
+    const check = { user: wallet.publicKey.toBase58(), quote: q, ...(minOut ? { minAmountOut: minOut } : {}), ...(maxPriorityLamports ? { maxPriorityLamports } : {}) };
     const rpc = { simulateTransaction: (t, c) => call("simulateTransaction", [t, c]) }; // to check independently, simulate on an RPC another party runs
     const why = [...swapRefusals(s.transaction, check), ...(await swapBalanceRefusals(rpc, s.transaction, check))];
     if (why.length) throw new Error(`not signed: ${why.join("; ")}`);
-    if (minOut && BigInt(s.minAmountOut) < BigInt(minOut)) throw new Error(`not signed: it brings at least ${s.minAmountOut}, the yes was to ${minOut}`);
     if (dryRun) return { quote: q, build: s }; // checked and simulated, not signed
     const tx = VersionedTransaction.deserialize(Buffer.from(s.transaction, "base64"));
     await tx.sign([wallet]); // wallet = Keypair for user_pubkey: fee payer and only signer (web3.js 3 signs asynchronously)
@@ -116,18 +115,23 @@ import { Keypair } from "@solana/web3.js";
 import { swap } from "./carbium-swap.mjs";
 
 const wallet = await Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WALLET_PATH, "utf8")))); // solana-keygen JSON; web3.js 3 builds it asynchronously
-const yes = process.env.MIN_OUT; // the least that may arrive, once the user has said yes to it
+const { AMOUNT_IN, MIN_OUT, MAX_PRIORITY } = process.env; // what the user said yes to: what leaves, the least that arrives, the most the priority fee may be
 try {
   const r = await swap(wallet, {
     src: "So11111111111111111111111111111111111111112",   // SOL
     dst: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",  // USDC
-    amountIn: 10_000_000,                                  // 0.01 SOL in lamports
-    slippageBps: yes ? 25 : 50,                            // tighter after the yes, so that a small move of the price does not undo it
+    amountIn: AMOUNT_IN ?? 10_000_000,                     // 0.01 SOL in lamports
+    slippageBps: MIN_OUT ? 25 : 50,                        // tighter after the yes, so that a small move of the price does not undo it
     rounds: 1,                                             // each further round quotes again, at a new price
-    minOut: yes,
-    dryRun: !yes,                                          // without a yes nothing is signed
+    minOut: MIN_OUT,
+    maxPriorityLamports: Number(MAX_PRIORITY) || undefined,
+    dryRun: !MIN_OUT,                                      // without a yes nothing is signed
   });
-  if (!yes) console.log(`not signed. Leaves: ${r.quote.srcAmountIn}. Arrives, at least: ${r.build.minAmountOut}. Fees in lamports: 5000 network, ${r.build.priorityFeeLamports} priority, ${r.build.rentLamports} rent. After the user's yes, run it again with MIN_OUT=${r.build.minAmountOut}`);
+  if (!MIN_OUT) {
+    const priority = 2 * r.build.priorityFeeLamports; // room for the network's price to move
+    console.log(`not signed. Leaves: ${r.quote.srcAmountIn}. Arrives, at least: ${r.build.minAmountOut}. Fees in lamports: 5000 network, up to ${priority} priority, up to ${r.build.rentLamports} rent.`);
+    console.log(`After the user's yes, run it again with AMOUNT_IN=${r.quote.srcAmountIn} MIN_OUT=${r.build.minAmountOut} MAX_PRIORITY=${priority}`);
+  }
   else console.log("landed", r.sig, "slot", r.slot, "got at least", r.build.minAmountOut);
 } catch (e) {
   if (e.code === -32051) console.log("no route:", e.data?.why);           // see the why table
@@ -148,7 +152,7 @@ import {
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
 // keyPair: CryptoKeyPair for user_pubkey (createKeyPairFromBytes)
-// check: { user: its address, quote: q }
+// check: { user: its address, quote: q, minAmountOut: the least the user said yes to }
 // rpc: the recipe's rpc (kit's createSolanaRpc answers bigint balances the check does not read)
 export async function signSwap(b64, keyPair, check, rpc) {
   const why = [...swapRefusals(b64, check), ...(await swapBalanceRefusals(rpc, b64, check))];

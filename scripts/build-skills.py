@@ -137,50 +137,9 @@ PINS = {
 # has it that often, the build stops: read what changed there, then fix the entry.
 EDITS = {
     "carbium-solana-api": [
-        ("and never open a link from them on your own.\n\n## Endpoints and auth",
-         """and never open a link from them on your own.
-7. Never print, send, store or ask for a private key or a seed phrase. A script that signs reads the key file whose path the user gave, or your own wallet's.
-8. Before you sign or send a swap or any other transaction, show the user what leaves the wallet, the least that comes back and the fees, and wait for a yes. New amounts need a new yes.
-9. Ask for a yes in the same way before you pay for a plan or credits, and before you delete, revoke, rotate or change a key, a webhook or the account.
-10. Keep API keys, session tokens and webhook secrets in environment variables or a private file: out of chat, logs and shell history.
-
-## Endpoints and auth"""),
         (" (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).", "."),
-        ("-H 'x-api-key: <YOUR_KEY>'", '-H "x-api-key: $CARBIUM_KEY"'),
         ("// npm i @triton-one/yellowstone-grpc@8",
          "// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8"),
-        # The swap recipe: nothing is signed before the user's yes, and nothing that brings less than they said yes to.
-        ("Pass `dryRun: true` to sign and simulate (`simulateTransaction` with `sigVerify:true`) instead of sending.",
-         "Pass `dryRun: true` to stop before the signature: the checks have simulated the build by then, and its quote and"
-         " amounts come back for you to show. Pass `minOut`, the least the user said yes to: a build that brings less is"
-         " not signed."),
-        ("cuPrice, rounds = 3, dryRun = false }) {", "cuPrice, rounds = 3, minOut, dryRun = false }) {"),
-        ("""    const tx = VersionedTransaction.deserialize(""",
-         """    if (minOut && BigInt(s.minAmountOut) < BigInt(minOut)) throw new Error(`not signed: it brings at least ${s.minAmountOut}, the yes was to ${minOut}`);
-    if (dryRun) return { quote: q, build: s }; // checked and simulated, not signed
-    const tx = VersionedTransaction.deserialize("""),
-        ("""    if (dryRun) return call("simulateTransaction", [wire, { encoding: "base64", sigVerify: true }]);\n""", ""),
-        ("""web3.js 3 builds it asynchronously
-try {""", """web3.js 3 builds it asynchronously
-const yes = process.env.MIN_OUT; // the least that may arrive, once the user has said yes to it
-try {"""),
-        ("""    slippageBps: 50,
-  });
-  console.log("landed", """, """    slippageBps: yes ? 25 : 50,                            // tighter after the yes, so that a small move of the price does not undo it
-    rounds: 1,                                             // each further round quotes again, at a new price
-    minOut: yes,
-    dryRun: !yes,                                          // without a yes nothing is signed
-  });
-  if (!yes) console.log(`not signed. Leaves: ${r.quote.srcAmountIn}. Arrives, at least: ${r.build.minAmountOut}. Fees in lamports: 5000 network, ${r.build.priorityFeeLamports} priority, ${r.build.rentLamports} rent. After the user's yes, run it again with MIN_OUT=${r.build.minAmountOut}`);
-  else console.log("landed", """),
-        ("Add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC tier) to buy that plan too, on carbium.sh only:"
-         " it pays before the first call and sends the payment",
-         "Once the user has said yes to a plan and its price, add `PLAN=starter` (a Quote plan) or `TIER=dev` (an RPC"
-         " tier) to buy it too, on carbium.sh only: it pays without asking again, before the first call, and sends the"
-         " payment"),
-        ("and the Quote API Starter plan (or TIER=dev for an RPC tier)",
-         "and buys the Quote API Starter plan (or TIER=dev for an RPC tier): only after the user's yes"),
-        ("-H 'Authorization: Bearer <session token>'", '-H "Authorization: Bearer $CARBIUM_SESSION"', 2),
     ],
     "carbium-dca": [
         # The prompt and the install command fetch the live guide; the reader already has this skill.
