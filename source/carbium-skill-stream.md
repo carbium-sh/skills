@@ -220,7 +220,8 @@ import Client, { CommitmentLevel } from "@triton-one/yellowstone-grpc";
 import { getBase58Decoder } from "@solana/kit";
 
 const ENDPOINT = "https://services.carbium.sh:9443";
-const KEY = process.env.CARBIUM_KEY;              // full key, never the c_serv_xxxx prefix
+const KEY = process.env.CARBIUM_KEY?.trim();      // full key, never the c_serv_xxxx prefix
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // grpc-js (v1 to v4) would print the key
 const b58 = getBase58Decoder();
 
 // Every map and list must be present (the TS type requires it); empty ones are not sent on the wire.

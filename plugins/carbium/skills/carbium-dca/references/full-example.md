@@ -40,7 +40,8 @@ import { readFileSync } from 'node:fs'
 import { createKeyPairSignerFromBytes, getBase64EncodedWireTransaction, getBase64Encoder, getTransactionDecoder, signTransaction } from '@solana/kit'
 import { TOKEN_PROGRAM, ataOf, fromB64, keeperOf, refusals, walletChanges } from './check.mjs'
 
-const API = (process.env.DCA_API ?? '').replace(/\/$/, ''), KEY = process.env.DCA_API_KEY
+const API = (process.env.DCA_API ?? '').replace(/\/$/, ''), KEY = process.env.DCA_API_KEY?.trim()
+if (/[^!-~]/.test(KEY ?? '')) { console.error('DCA_API_KEY holds a character no key has'); process.exit(2) } // fetch would print the key
 if (!API || !process.env.KEYPAIR) { console.error('Set DCA_API (the API base the docs page names) and KEYPAIR (the path of your Solana key file).'); process.exit(2) }
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', OUT = 'SPDRqi64yCd5seujmhHs6sdzCkkS5BqgJ4BN3arDDWA'
 const PER_BUY = BigInt(process.env.PER_BUY ?? 10_000_000), BUYS = Number(process.env.BUYS ?? 2), EVERY = 86_400

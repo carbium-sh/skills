@@ -363,7 +363,8 @@ import { VersionedTransaction } from "@solana/web3.js";
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
 const DOOR = "https://services.carbium.sh";
-const KEY = process.env.CARBIUM_KEY; // the FULL raw key, never the short c_serv_ prefix the dashboard lists
+const KEY = process.env.CARBIUM_KEY?.trim(); // the FULL raw key, never the short c_serv_ prefix the dashboard lists
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // One JSON-RPC call. Retries ONLY 429 and 503 (and network errors), honouring retry-after-ms / Retry-After, max `tries`.
@@ -571,7 +572,7 @@ A refusal is a gRPC status with JSON-RPC's `error.message` as its text. Its deta
 | `ABORTED` | 400 `-32074`, `-32095`; 200 `-32081` … `-32083`, `-32096`, and `-32093` with any other code; 503 `-32056`, `-32058` … `-32064`, `-32066` … `-32073`, `-32075` … `-32080` | This quote is over. Ask for a new quote and call `Swap` with its `quote_id`. Never send the same `quote_id` again. |
 | `UNAVAILABLE` | 503 `-32005`, `-32011`, `-32057`, `-32084` … `-32094`, `-32097` | Wait as told, then send the call again. A `Swap` whose quote is over 30 s old needs a new quote. |
 | `RESOURCE_EXHAUSTED` | 429 `-32005` | Over a rate or a concurrency limit. Wait as told, and lower your rate. |
-| `DEADLINE_EXCEEDED` | 408, 504 | Not answered in time, by the service or by your client's own deadline. Send the call again. |
+| `DEADLINE_EXCEEDED` | 408, 504 | Not answered in time, by the service or by your client's own deadline. Send the call again once, then stop. A `Swap` whose quote is over 30 s old needs a new quote. |
 | `OUT_OF_RANGE` | 413 `-32600` | The request message is too large. Send a smaller one. |
 | `UNIMPLEMENTED` | 200 `-32601`; 503 `-32011` whose message ends in `not configured` | This address does not serve the call. Check the name, then stop. |
 | `INTERNAL` | 500, and any server error not named here | Send the call again once, then write to support with the `x-request-id`. |
@@ -602,7 +603,9 @@ const def = loader.loadSync(FILE, { includeDirs: ["proto"], keepCase: true, long
 const { CarbonQuotes } = grpc.loadPackageDefinition(def).carbium.quotes.v1;
 const client = new CarbonQuotes("services.carbium.sh:2053", grpc.credentials.createSsl());
 const meta = new grpc.Metadata();
-if (process.env.CARBIUM_KEY) meta.set("x-token", process.env.CARBIUM_KEY);
+const key = process.env.CARBIUM_KEY?.trim();
+if (/[^!-~]/.test(key ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // grpc-js would print the key
+if (key) meta.set("x-token", key);
 const call = (method, request) => new Promise((resolve, reject) =>
   client[method](request, meta, { deadline: Date.now() + 10_000 }, (e, answer) => (e ? reject(e) : resolve(answer))));
 

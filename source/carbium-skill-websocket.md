@@ -256,7 +256,8 @@ const ws = new WebSocket("wss://services.carbium.sh", ["api-key." + key]);
 
 ```js
 import { Connection, PublicKey } from "@solana/web3.js";
-const KEY = process.env.CARBIUM_KEY;
+const KEY = process.env.CARBIUM_KEY?.trim();
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 const conn = new Connection("https://services.carbium.sh", {
   httpHeaders: { "x-api-key": KEY }, // a header keeps the key out of URLs and logs
   wsEndpoint: "wss://services.carbium.sh/?api-key=" + KEY, // web3.js cannot set WebSocket headers

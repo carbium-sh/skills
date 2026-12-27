@@ -15,7 +15,7 @@ Contents, with the line each part starts on in this file:
 - Unary helpers: line 202
 - Reading frames in JS (v8): line 216
 - Robust client (Node 20.18+, `@triton-one/yellowstone-grpc` v8): line 225
-- grpcurl (debugging only): line 311
+- grpcurl (debugging only): line 312
 
 A Yellowstone/Dragon's Mouth compatible Geyser gRPC stream of slots, accounts, transactions, transaction statuses, blocks, block metadata and entries. Filtering happens on the server. Every stream passes the same key, rate and credit checks as RPC: one key, one domain, TLS on port 9443.
 
@@ -230,7 +230,8 @@ import Client, { CommitmentLevel } from "@triton-one/yellowstone-grpc";
 import { getBase58Decoder } from "@solana/kit";
 
 const ENDPOINT = "https://services.carbium.sh:9443";
-const KEY = process.env.CARBIUM_KEY;              // full key, never the c_serv_xxxx prefix
+const KEY = process.env.CARBIUM_KEY?.trim();      // full key, never the c_serv_xxxx prefix
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // grpc-js (v1 to v4) would print the key
 const b58 = getBase58Decoder();
 
 // Every map and list must be present (the TS type requires it); empty ones are not sent on the wire.

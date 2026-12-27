@@ -14,7 +14,7 @@ Contents, with the line each part starts on in this file:
 - Errors inside an open socket (JSON-RPC replies to your request): line 184
 - Server close codes: line 222
 - Quick start: line 243
-- Robust client (Node, `npm i ws@8.23.4`): line 288
+- Robust client (Node, `npm i ws@8.23.4`): line 289
 
 Endpoint: `wss://services.carbium.sh` on port 443, the same domain and key as RPC. The wire protocol is Solana's (agave) pubsub: send `xSubscribe`, get back a numeric subscription id, then receive `xNotification` frames until you send `xUnsubscribe` or the socket closes.
 
@@ -265,7 +265,8 @@ const ws = new WebSocket("wss://services.carbium.sh", ["api-key." + key]);
 
 ```js
 import { Connection, PublicKey } from "@solana/web3.js";
-const KEY = process.env.CARBIUM_KEY;
+const KEY = process.env.CARBIUM_KEY?.trim();
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 const conn = new Connection("https://services.carbium.sh", {
   httpHeaders: { "x-api-key": KEY }, // a header keeps the key out of URLs and logs
   wsEndpoint: "wss://services.carbium.sh/?api-key=" + KEY, // web3.js cannot set WebSocket headers

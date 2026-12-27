@@ -165,7 +165,7 @@ Token scans are billed by rows (see the Credits table under Method catalogue). T
 - getTransactionsForAddress (Helius shape). Params: `[address, {limit 1..1000 (default 1000), transactionDetails: "signatures"|"full", sortOrder: "desc"|"asc", paginationToken, commitment, minContextSlot, encoding, maxSupportedTransactionVersion, filters: {slot:{gte,gt,lte,lt,eq}, blockTime:{...}, status:"succeeded"|"failed"|"any", tokenAccounts:"none"|"balanceChanged"|"all", tokenTransfer:{with, mint, direction:"in"|"out"|"any", amount:{gte,...}}}}]`.
   - A token payment into an account that exists names that token account, not its wallet. To read what a wallet was paid, ask this method with the wallet and `filters: {tokenAccounts: "balanceChanged"}`: the page then holds the transactions that name the wallet and those that changed the balance of a token account it owned, closed accounts included. `"all"` adds the ones that only touched such an account. With `"none"`, the default, a page holds only the transactions that name the address, as `getSignaturesForAddress` does: ask that one with the token account, from `getTokenAccountsByOwner`.
   - `tokenTransfer` keeps the transactions that changed the address's own balance of one mint; the address may be a wallet or a token account. `direction` and `amount` (base units) are its net change of that mint in the transaction, `mint` names the mint, and `with` is a wallet or token account whose balance of the same mint changed the other way. With `transactionDetails: "full"`, `meta.preTokenBalances` and `meta.postTokenBalances` hold the amounts.
-  - Result: `{"data":[...], "paginationToken": <string|null>, "historyFloor": <slot>}`. `historyFloor` is the ledger floor, as `getFirstAvailableBlock` reads it, and is left out when the API has not read it within the last 2 minutes. `paginationToken: null` means done, down to `historyFloor`: this call reads no further back, one to two days. For older payments, up to 30 days, ask `getSignaturesForAddress` with each token account. Pass a non-null token back to get the next page.
+  - Result: `{"data":[...], "paginationToken": <string|null>, "historyFloor": <slot>}`. `historyFloor` is the ledger floor, as `getFirstAvailableBlock` reads it, and is left out when the API has not read it within the last 2 minutes. `paginationToken: null` means done, down to `historyFloor`: this call reads no further back, one to two days. For older payments, up to 30 days, ask `getSignaturesForAddress` with each token account. A token account closed since is not in `getTokenAccountsByOwner`: its payments are missed unless you ask with its address. Below `historyFloor` `getTransaction` answers `null`, so you get signatures without amounts. A payment not found this way is unknown, never "not made". Pass a non-null token back to get the next page.
   - In `full` mode, rows are `{slot, transactionIndex, blockTime, transaction, meta, version}`, and `droppedRows` counts rows left out because their transaction could not be fetched, with `tokenTransfer` too.
   - One call examines at most 25,000 signatures (`limit` with `tokenTransfer`) and stops paging after 45 s (in `full` mode its body fetch can run to 67.5 s), then answers what it found, which can be fewer rows than `limit` or none, with a live `paginationToken`. Keep paging until `paginationToken` is null.
   - Price: one descending page of signatures with no filter is one upstream call, 1 credit. Any other call (`transactionDetails: "full"`, `sortOrder: "asc"` or any filter) is a walk: 1 credit plus 1 for each upstream call after the first that answers (each page of up to 1,000 signatures, and each transaction fetched for `full` or `tokenTransfer`). The API holds the walk's worst case before its first call and gives back the unused part: 25 pages for an ascending walk, or for one with a slot, blockTime or status filter (otherwise, and with `tokenTransfer`, 1 page), plus one fetch per row of `limit` for `full` or `tokenTransfer`, so 25 credits for 25 pages and up to 1,025 at `limit` 1000. With a token filter it is never more than 1 credit plus `limit`, and `tokenAccounts` alone costs 1 credit a page of signatures. An account whose credits cannot cover that worst case gets 402 `credits exhausted`, unserved: lower `limit` when the walk fetches bodies, otherwise buy a plan or upgrade.
@@ -284,7 +284,8 @@ Fetch wrapper (Node 18+, no dependencies). It retries only what waiting can fix:
 ```js
 // carbium-rpc.mjs
 const ENDPOINT = "https://services.carbium.sh";
-const KEY = process.env.CARBIUM_KEY; // full raw key, c_serv_...
+const KEY = process.env.CARBIUM_KEY?.trim(); // full raw key, c_serv_...
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 let nextId = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -374,7 +375,8 @@ for (;;) {
 
 ```js
 import { Connection, PublicKey } from "@solana/web3.js";
-const KEY = process.env.CARBIUM_KEY;
+const KEY = process.env.CARBIUM_KEY?.trim();
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 const connection = new Connection("https://services.carbium.sh", {
   commitment: "confirmed",
   httpHeaders: { "x-api-key": KEY }, // key stays out of the URL
@@ -390,7 +392,9 @@ web3.js retries 429 on its own (500 ms doubling, ignoring Retry-After). Pass `di
 
 ```js
 import { createSolanaRpc, address } from "@solana/kit";
-const rpc = createSolanaRpc("https://services.carbium.sh", { headers: { "x-api-key": process.env.CARBIUM_KEY } });
+const KEY = process.env.CARBIUM_KEY?.trim();
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
+const rpc = createSolanaRpc("https://services.carbium.sh", { headers: { "x-api-key": KEY } });
 const slot = await rpc.getSlot({ commitment: "confirmed" }).send(); // bigint
 const { value: lamports } = await rpc.getBalance(address("vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg")).send();
 ```

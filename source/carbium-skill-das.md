@@ -42,7 +42,8 @@ curl -s "$URL" -H 'content-type: application/json' -H "x-api-key: $CARBIUM_KEY" 
 ```js
 // carbium-das.mjs
 const URL = "https://services.carbium.sh";
-const KEY = process.env.CARBIUM_KEY; // full raw key
+const KEY = process.env.CARBIUM_KEY?.trim(); // full raw key
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 
 // Codes that waiting can fix. -32022 and -32023 need a later run: do not loop on them. Every other code is final, and so are
 // two messages that ask for a smaller request.

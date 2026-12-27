@@ -11,7 +11,8 @@ import { VersionedTransaction } from "@solana/web3.js";
 import { swapRefusals, swapBalanceRefusals } from "@carbium/sdk";
 
 const DOOR = "https://services.carbium.sh";
-const KEY = process.env.CARBIUM_KEY; // the FULL raw key, never the short c_serv_ prefix the dashboard lists
+const KEY = process.env.CARBIUM_KEY?.trim(); // the FULL raw key, never the short c_serv_ prefix the dashboard lists
+if (/[^!-~]/.test(KEY ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // fetch would print the key
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // One JSON-RPC call. Retries ONLY 429 and 503 (and network errors), honouring retry-after-ms / Retry-After, max `tries`.

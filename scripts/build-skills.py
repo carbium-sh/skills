@@ -146,22 +146,6 @@ EDITS = {
         (" (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).", "."),
         ("// npm i @triton-one/yellowstone-grpc@8",
          "// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8"),
-        # What older payments leave out is said where the reader asks for them.
-        ("For older payments, up to 30 days, ask `getSignaturesForAddress` with each token account.",
-         "For older payments, up to 30 days, ask `getSignaturesForAddress` with the wallet and each token account it has now."
-         " That list is not complete: payments into an account closed since are missing, and below `historyFloor`"
-         " `getTransaction` answers `null`, so you get signatures without amounts. Say so when you report it."),
-        ("for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too.",
-         "for a longer gap ask `getSignaturesForAddress`, up to 30 days, with each token account too; that finds signatures"
-         " only, and none for a token account closed since."),
-        # grpc-js names a value it refuses in its error, so a key with a stray line end would be printed.
-        ('if (process.env.CARBIUM_KEY) meta.set("x-token", process.env.CARBIUM_KEY);',
-         'const key = process.env.CARBIUM_KEY?.trim();\n'
-         'if (/[^!-~]/.test(key ?? "")) throw new Error("CARBIUM_KEY holds a character no key has"); // grpc-js would print the key\n'
-         'if (key) meta.set("x-token", key);'),
-        ("Not answered in time, by the service or by your client's own deadline. Send the call again. |",
-         "Not answered in time, by the service or by your client's own deadline. Send the call again once, then stop. A `Swap`"
-         " whose quote is over 30 s old needs a new quote. |"),
         # The gRPC contract is a file of this skill, and the Python and Go lines get exact versions here.
         ("- Contract: [quotes.proto](https://carbium.sh/proto/carbium/quotes/v1/quotes.proto).",
          "- Contract: `proto/carbium/quotes/v1/quotes.proto` in this skill's folder."),
@@ -247,6 +231,9 @@ Codex, Cursor and other agents read the same file from their own skills folder, 
 
    ```bash
    DCA_API=https://dex.carbium.io/api/dca DCA_KEEPER=dcaqWvrzmkUbHSdAmATQU3m8GKJAyhapUzfvibM4DJf KEYPAIR=/path/to/that/wallet.json node example.mjs"""),
+        # fetch names a header value it refuses in its error, so a key with a line end in it would be printed.
+        ("KEY = process.env.DCA_API_KEY\n", "KEY = process.env.DCA_API_KEY?.trim()\n"
+         "if (/[^!-~]/.test(KEY ?? '')) { console.error('DCA_API_KEY holds a character no key has'); process.exit(2) } // fetch would print the key\n"),
         ("""// npm i @solana/kit, save check.mjs beside this file (both are on the DCA API page of the Carbium docs), then:
 //   DCA_API=<the API base that page names> KEYPAIR=~/.config/solana/id.json node example.mjs""",
          """// npm i @solana/kit, copy check.mjs beside this file (both are in the skill's scripts folder), then:
