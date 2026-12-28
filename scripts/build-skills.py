@@ -146,9 +146,6 @@ EDITS = {
         (" (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).", "."),
         ("// npm i @triton-one/yellowstone-grpc@8",
          "// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8"),
-        # An agent runs the sign-up script in a project folder, and a live key must not reach a commit.
-        ("and prints the path, never the key. It never writes over a file",
-         "and prints the path, never the key. In a git repository, put `*.carbium-key` into `.gitignore` before you run it. It never writes over a file"),
         # The gRPC contract is a file of this skill, and the Python and Go lines get exact versions here.
         ("- Contract: [quotes.proto](https://carbium.sh/proto/carbium/quotes/v1/quotes.proto).",
          "- Contract: `proto/carbium/quotes/v1/quotes.proto` in this skill's folder."),
