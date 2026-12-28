@@ -46,7 +46,7 @@ export async function call(method, params, { tries = 4 } = {}) {
 // Swap answers that mean "this quote is dead, quote again".
 const REQUOTE = new Set([-32095, -32074, -32081, -32082, -32083, -32096]);
 // -32093 at HTTP 200 codes that quoting again does not fix (gasless_out_short: ask a larger amount or less slippage).
-const FINAL_93 = /^(gasless_payer_|token_)|^(gasless_unsupported|gasless_not_to_sol|payer_not_system|payer_absent|lamports_short|gasless_out_short)$/;
+const FINAL_93 = /^(gasless_payer_|token_)|^(gasless_unsupported|gasless_not_to_sol|payer_not_system|payer_absent|lamports_short|gasless_out_short|fee_payer_short|integrator_fee_invalid)$/;
 
 // Poll until confirmed, failed, or the blockhash expires (block height past lastValidBlockHeight).
 export async function confirm(sig, lastValidBlockHeight, pollMs = 1000) {

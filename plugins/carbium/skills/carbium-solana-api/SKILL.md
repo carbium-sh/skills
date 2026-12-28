@@ -46,15 +46,15 @@ curl https://services.carbium.sh -H "x-api-key: $CARBIUM_KEY" -H 'content-type: 
 
 ## Get a key with only a Solana keypair
 
-No browser and no inbox: on `https://carbium.sh`:
+No browser, no inbox: on `https://carbium.sh`:
 
 1. `GET /v1/signup/challenge` answers `{challenge, difficulty}`: find a whole-number `nonce` for which BLAKE3 over the challenge's UTF-8 bytes, then `nonce` as 8 little-endian bytes, starts with at least `difficulty` zero bits.
 2. `POST /v1/auth/wallet` with `{"step": "challenge", "wallet": "<your public key>"}`: it answers `nonce_token` and the `message` to sign.
 3. `POST /v1/auth/wallet` with `"step": "verify"`, the same `wallet`, the `nonce_token`, `signature` (your ed25519 signature of `message`, base58 or base64) and `"pow": {"challenge": "<step 1's>", "nonce": <number>}` (read on a first sign-in only): it answers a `session_token`; send it as `Authorization: Bearer <session_token>` below.
-4. `GET /v1/keys`, then `POST /v1/keys/{key_id}/secret` for the full key.
+4. `GET /v1/keys`, then `POST /v1/keys/{key_id}/secret` in your program: save the key to a private file, not your context.
 5. `POST /v1/modules/quote` with `{"plan": "free"}` for the quote API.
 
-The runnable file and the paid path: "Agents: onboard yourself with only a Solana keypair" in [Account](references/account-and-billing.md).
+The runnable file and the paid path: "Agents: onboard yourself" in [Account](references/account-and-billing.md).
 
 ## Products
 
@@ -141,7 +141,8 @@ Every other section of the guide is its own file under `references/`. Open the o
 |---|---|---|
 | RPC | [references/rpc.md](references/rpc.md) | Wire rules; How to read any answer; Method catalogue; Not served, refused or absent; Priority fees: getPriorityFeeEstimate, qn_estimatePriorityFees; Scans: getProgramAccounts, getTokenAccountsByOwner, getTokenAccountsByDelegate, getTokenLargestAccounts; getSupply and getLargestAccounts; Point reads: getAccountInfo, getMultipleAccounts; History: getTransaction, getBlock, getSignaturesForAddress, getTransactionsForAddress; Commitment and minContextSlot; Batching; Sending and simulating; Limits; Error playbook; JavaScript clients |
 | DAS: getAsset, getAssets, getAssetBatch, getAssetsByOwner, getAssetsByGroup, getAssetsByCreator, getAssetsByAuthority, searchAssets, getNftEditions, getTokenAccounts | [references/das.md](references/das.md) | Quick start; A client with retries; Rules; Limits; Coverage; Errors; Checklist |
-| Quote and router | [references/quote-and-swap.md](references/quote-and-swap.md) | `quote`: params; Venue families; `quote`: result; On-chain router fee; Integrator fee; `quote`: errors; `-32051` `error.data.why`: what an agent can act on; `swap`: params; `swap`: result; Signing, sending and confirming; Adding a tip or an instruction of your own; `swap`: refusals; Moving off `GET /cq1/quote`; `prices`; `priceSubscribe`; `health`; Quote plans and what counts; Agent checklist |
+| Quote and router | [references/quote-and-swap.md](references/quote-and-swap.md) | `quote`: params; Venue families; `quote`: result; On-chain router fee; Integrator fee; `quote`: errors; `-32051` `error.data.why`: what an agent can act on; `swap`: params; `swap`: result; Signing, sending and confirming; Adding a tip or an instruction of your own; `swap`: refusals; `prices`; `priceSubscribe`; `health`; Quote plans and what counts; Agent checklist |
+| Moving off `GET /cq1/quote` | [references/moving-off-cq1-quote.md](references/moving-off-cq1-quote.md) |  |
 | Recipe: quote, swap, check, sign, send, confirm | [references/quote-and-swap-recipe.md](references/quote-and-swap-recipe.md) |  |
 | Quotes over gRPC | [references/quotes-over-grpc.md](references/quotes-over-grpc.md) | Fields; Refusals; Check, then sign; Make a client |
 | Carbon Stream | [references/carbon-stream.md](references/carbon-stream.md) | Endpoint and auth; Who can stream, and how many streams; The Subscribe request: rules an agent must follow; Filters served; What data exists: coverage; Fields that are refused; from_slot replay; Keepalive: ping and pong; Billing; Errors and what to do; Unary helpers; Reading frames in JS; Robust client; grpcurl |

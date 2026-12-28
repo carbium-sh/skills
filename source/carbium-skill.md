@@ -9,7 +9,7 @@ One domain, `services.carbium.sh`, standard TLS, Solana mainnet: port 443 for RP
 One service key (`c_serv_…`) works on RPC, DAS, WebSocket, quote and the Carbon Stream, within its plan and scopes; the Account API takes a session or a `c_acct_` key. This file holds what the planes share; each area's file holds the rest.
 
 By area, each file on its own: [RPC](https://carbium.sh/skill/rpc.md), [DAS](https://carbium.sh/skill/das.md), [Quote and router](https://carbium.sh/skill/quote.md), [Carbon Stream](https://carbium.sh/skill/stream.md), [WebSocket](https://carbium.sh/skill/websocket.md), [Webhooks](https://carbium.sh/skill/webhooks.md), [Account](https://carbium.sh/skill/account.md).
-Tools: the MCP server `npx -y @carbium/mcp` (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).
+Tools: the MCP server `npx -y @carbium/mcp` (https://carbium.sh/sdk/mcp.md); a plugin for coding agents (https://carbium.sh/sdk/plugins).
 With no key, a few reads and the quote API answer 30 calls a minute per IP address.
 
 ## Read this first
@@ -46,15 +46,15 @@ curl https://services.carbium.sh -H "x-api-key: $CARBIUM_KEY" -H 'content-type: 
 
 ## Get a key with only a Solana keypair
 
-No browser and no inbox: on `https://carbium.sh`:
+No browser, no inbox: on `https://carbium.sh`:
 
 1. `GET /v1/signup/challenge` answers `{challenge, difficulty}`: find a whole-number `nonce` for which BLAKE3 over the challenge's UTF-8 bytes, then `nonce` as 8 little-endian bytes, starts with at least `difficulty` zero bits.
 2. `POST /v1/auth/wallet` with `{"step": "challenge", "wallet": "<your public key>"}`: it answers `nonce_token` and the `message` to sign.
 3. `POST /v1/auth/wallet` with `"step": "verify"`, the same `wallet`, the `nonce_token`, `signature` (your ed25519 signature of `message`, base58 or base64) and `"pow": {"challenge": "<step 1's>", "nonce": <number>}` (read on a first sign-in only): it answers a `session_token`; send it as `Authorization: Bearer <session_token>` below.
-4. `GET /v1/keys`, then `POST /v1/keys/{key_id}/secret` for the full key.
+4. `GET /v1/keys`, then `POST /v1/keys/{key_id}/secret` in your program: save the key to a private file, not your context.
 5. `POST /v1/modules/quote` with `{"plan": "free"}` for the quote API.
 
-The runnable file and the paid path: "Agents: onboard yourself with only a Solana keypair" in [Account](https://carbium.sh/skill/account.md).
+The runnable file and the paid path: "Agents: onboard yourself" in [Account](https://carbium.sh/skill/account.md).
 
 ## Products
 

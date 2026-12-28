@@ -339,7 +339,7 @@ class Declared(unittest.TestCase):
         self.assertIn(b"Key states (`references/cross-plane.md`)", files["references/rpc.md"])
         self.assertIn(b'["Cross-plane"](references/cross-plane.md)', files["SKILL.md"])
         self.assertIn(b"### Key states", files["references/cross-plane.md"])
-        self.assertIn(b'with only a Solana keypair" in [Account](references/account-and-billing.md)', files["SKILL.md"])
+        self.assertIn(b'"Agents: onboard yourself" in [Account](references/account-and-billing.md)', files["SKILL.md"])
         self.assertIn(b"### Agents: onboard yourself with only a Solana keypair", files["references/account-and-billing.md"])
 
     def test_a_built_file_that_reaches_past_the_commit_fails_the_build(self):

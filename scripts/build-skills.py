@@ -100,6 +100,7 @@ GUIDES = {
             "Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)":
                 "references/quote-and-swap-recipe.md",
             "Quotes over gRPC (Carbon Quotes)": "references/quotes-over-grpc.md",
+            "Moving off `GET /cq1/quote`": "references/moving-off-cq1-quote.md",
         },
         "copies": {"proto/carbium/quotes/v1/quotes.proto": "https://carbium.sh/proto/carbium/quotes/v1/quotes.proto"},
     },
@@ -143,7 +144,7 @@ PINS = {
 # has it that often, the build stops: read what changed there, then fix the entry.
 EDITS = {
     "carbium-solana-api": [
-        (" (https://carbium.sh/sdk/mcp.md); a plugin for Claude Code, Cursor and Codex (https://carbium.sh/sdk#plugins).", "."),
+        (" (https://carbium.sh/sdk/mcp.md); a plugin for coding agents (https://carbium.sh/sdk/plugins).", "."),
         ("// npm i @triton-one/yellowstone-grpc@8",
          "// In a project of its own, since @carbium/sdk goes with version 10: npm i @triton-one/yellowstone-grpc@8"),
         # The gRPC contract is a file of this skill, and the Python and Go lines get exact versions here.
