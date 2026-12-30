@@ -63,7 +63,7 @@ The runnable file and the paid path: "Agents: onboard yourself" in [Account](htt
 - **WebSocket** ([websocket.md](https://carbium.sh/skill/websocket.md)): Solana's subscriptions; one socket carries up to 1,000 subscriptions, routed by `params.subscription`. After any reconnect, resubscribe everything and re-read state over RPC; answer pings. `accountSubscribe` notifies for wallets and for accounts of the programs in https://carbium.sh/stream-programs.txt; for any other account it stays silent.
 - **Carbon Stream** ([stream.md](https://carbium.sh/skill/stream.md)): Yellowstone gRPC for DEV, BUSINESS and PRO keys (FREE is refused). Put the whole filter set in the first request, ping every 10 s, raise the receive limit to 64 MiB, and seed state over RPC first, since there is no startup snapshot. An `account` list follows wallets' balances, `transactions.accountInclude` their transactions.
 - **Webhooks** ([webhooks.md](https://carbium.sh/skill/webhooks.md)): a signed HTTPS `POST` to your address for each finalized transaction that touches your Solana addresses, on the DEV, BUSINESS and PRO plans. Manage them at `https://carbium.sh/v1/webhooks` with a session or an account API key, never a service key.
-- **Quote and router** ([quote.md](https://carbium.sh/skill/quote.md)): `quote` returns a route across 31 on-chain venue families; call `swap` within 30 s for one unsigned transaction, then check it, sign it as `user_pubkey` only, instructions unchanged, and send it with `skipPreflight: true`. On expiry or an on-chain slippage failure (`Custom:6004`), quote again. Any `platformFee` or `integratorFee` is already inside `destAmountOut` and `minAmountOut`.
+- **Quote and router** ([quote.md](https://carbium.sh/skill/quote.md)): `quote` returns a route across 32 on-chain venue families; call `swap` within 30 s for one unsigned transaction, then check it, sign it as `user_pubkey` only, instructions unchanged, and send it with `skipPreflight: true`. On expiry or an on-chain slippage failure (`Custom:6004`), quote again. Any `platformFee` or `integratorFee` is already inside `destAmountOut` and `minAmountOut`.
 - **Account API** ([account.md](https://carbium.sh/skill/account.md)): `https://carbium.sh/v1` with a session or an account API key (`Authorization: Bearer c_acct_…`): service keys, IP allowlists, per-method caps, webhooks and usage. An account API key cannot buy a plan or a paid module, pay by card or cancel anything; a Full control key can add credits to a running paid plan in USDC or USDT.
 
 ## Limits and prices
@@ -90,7 +90,7 @@ The refusals every plane shares, as RPC and quote answer them:
 | 401 | `-32001` `KEY_REQUIRED` | No key, on a method outside the public ones: send your key. |
 | 403 | `-32001` `IP_NOT_ALLOWED` | Call from an address on the key's IP allowlist, or add this one. |
 | 403 | `-32050` `MODULE_NOT_ENABLED` (`module not enabled for this account`) | `quote`, `swap`, `prices` or `health` without the quote module: add it (step 5 above). |
-| 402 | `-32002` `CREDITS_EXHAUSTED` | The remaining credits cannot cover the call: stop, and renew or buy a plan, or add credits to a running paid plan. |
+| 402 | `-32002` `CREDITS_EXHAUSTED`, `FREE_QUOTES_SPENT` | Stop. Credits short: buy a plan or add credits. Free quotes used up: take a quote plan or wait for the 1st. |
 | 429 | `-32005` `RATE_LIMITED` and the other rate reasons | Back off, then lower your rate or concurrency. |
 | 429 | `-32005` `CREDITS_PENDING` | The account's credits are still loading: wait `Retry-After` and send it again. |
 | 400 | `-32600`, `-32602` | Fix the request; do not retry. A body over 50 KB answers HTTP 413. |
@@ -123,7 +123,7 @@ Every call reaches Solana mainnet. A transaction you sign and send moves real fu
 
 - **Is it up, with no key:** `GET https://services.carbium.sh/livez` answers 204. The stream's `grpc.health.v1.Health/Check` answers `SERVING`.
 - **First call with a key:** `getHealth` or `getSlot`, 1 credit each.
-- **Quote calls cost 0 credits, price streams do not.** `quote`, `swap` and `prices` count against the quote plan's rate (on the free quote plan also against the shared budget below), and `health` against the account's cached-read rate.
+- **Quote calls cost 0 credits, price streams do not.** `quote`, `swap` and `prices` count against the quote plan (on the free one also against the shared budget below), and `health` against the account's cached-read rate.
 - **The free plan is enough for a test:** one free grant of credits, once (`GET /v1/balance` shows `granted`), 1 key, 5 cached reads a second, 3 DAS calls a second, 5 WebSocket connections and 10 subscriptions. The Carbon Stream and webhooks need the DEV, BUSINESS or PRO plan. `POST /v1/webhooks/{id}/test` sends one signed test delivery, billed as one event when it is delivered.
 - **In tests and CI:** one account, one key held as a secret, a steady rate under the plan's limit. Free callers on one network share 20 requests a second.
 - **Never probe, scan or load test the service without written consent** ([Terms](https://carbium.sh/terms), 6.7). You may measure it within your plan's limits, or with the capped run on the [benchmark page](https://carbium.sh/benchmark.html), and publish the result. A free account refused for rate in most hours of a day is suspended.

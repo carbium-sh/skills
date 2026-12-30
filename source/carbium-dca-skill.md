@@ -14,7 +14,7 @@ A DCA buys one token with another in equal parts on a schedule. The API builds e
 | Access | No sign-up and no key |
 | Network | Solana mainnet, real funds |
 | Tokens | Classic SPL tokens, Token-2022 tokens, and SOL at either end |
-| Fees | 5 bps of the whole schedule at opening, nothing between two dollar stablecoins, and 5 bps of each buy ([Fees and deposits](#fees-and-deposits)) |
+| Fees | 5 bps of the whole schedule at opening, nothing between two of six dollar stablecoins, and the router fee of its pair on each buy, 0 to 5 bps ([Fees and deposits](#fees-and-deposits)) |
 
 #### Who can do what
 
@@ -240,7 +240,7 @@ Other bodies: `"totalAmount":"20000000","frequency":"daily"` in place of `amount
 - It has exactly one `open` and one keeper setting, for your owner, tokens, amount, number of buys, interval, start and max price. With `want.minOutE6` at `0n`, only an open with no max price passes.
 - The key it hands the DCA to is the signer Carbium's keeper vouches for, for this owner and this DCA, or the keeper itself when the answer has no `signer`. Any other key is refused.
 - It has exactly one more SOL transfer, the deposit: from the wallet to that signer, at most 6,000,000 lamports and 5,000 for each buy.
-- The fee rate it names is the `feeBps` you were quoted, at most 50 bps. The program itself takes no opening under 5, or under 0 between two dollar stablecoins. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
+- The fee rate it names is the `feeBps` you were quoted, at most 50 bps. The program itself takes no opening under 5, or under 0 between two of USDC, USDT, PYUSD, USDG, USD1 and USDS. The fee account is the one `ataOf` derives for Carbium's fee wallet and the input mint, and no token transfer rides beside the open.
 
 #### Run many DCAs
 
@@ -283,7 +283,7 @@ The owner pays each of these except the router fee, which comes out of the buy.
 | What | How much | Comes back |
 |---|---|---|
 | Opening fee | 5 bps (0.05%) of the whole schedule, in the input token, on top of the schedule. 0 between two dollar stablecoins: USDC, USDT, PYUSD, USDG, USD1, USDS | No, even when you close early |
-| Router fee | 5 bps of each buy | No |
+| Router fee | By the pair, of each buy: 0 between USDC and USDT, and when USDC or SOL buys SPDR. 2 bps between SOL and USDC, and between any other two of the six stablecoins above. 5 bps on every other pair | No |
 | Network fee | 5,000 lamports for each transaction the owner signs | No |
 | Signer deposit | `cost.signerDeposit`: about 0.003 SOL, 0.008 SOL for 1,000 buys, 0.33 SOL for 65,535, 5.01 SOL for 1,000,000. It pays the network fee of each buy, 0.000005 SOL | What is left, when the DCA ends |
 | Deposits | About 0.008 SOL of rent for the DCA's accounts, a little more for a Token-2022 token's. `cost.lamportsLocked` is the exact amount | At close, except the rent of your own account for the bought token if the opening created it: that account stays yours |

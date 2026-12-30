@@ -306,7 +306,7 @@ Every plane refuses a call from an address off the list (`IP_NOT_ALLOWED`, Key s
 The plans are FREE, DEV, BUSINESS (`buss` on the wire) and PRO, each by the month. Live prices and the credits each plan adds come from the dashboard's `GET /v1/plans` (public, no session):
 
 - `plans[]`, one entry per paid plan: `tier`, `amount_minor` (US cents), `currency`, `period` (`month`), `sellable`, `recurring` (also sold as auto-renew), `card` (sold by card here) and `credit_grant` (the credits each paid month adds; `null` means unmetered).
-- `quote[]`: the Quote module's plans, with their `rps`.
+- `quote[]`: the Quote module's plans, with their `rps` and `quotes_month`.
 
 Never hard-code a price: read this endpoint. Per-plan rates and limits are in each area's part ([RPC](https://carbium.sh/skill/rpc.md), [WebSocket](https://carbium.sh/skill/websocket.md), [stream](https://carbium.sh/skill/stream.md), [quote](https://carbium.sh/skill/quote.md)).
 
@@ -329,13 +329,20 @@ While a paid plan runs, including one set by an agreement with Carbium, a credit
 |---|---|---|
 | 400 | `credits are bought on their own: send only credits and blocks, paid once` | Drop `tier`, `module`, `plan` and `recurring`. |
 | 400 | `credits are bought in blocks, not months: send blocks instead` | Drop `months` (crypto-intent). |
-| 400 | `blocks must be 1, 2 or 5` / `blocks go with credits only` | Fix `blocks`. |
+| 400 | `blocks must be 1, 2 or 5` / `blocks go with credits or quotes only` | Fix `blocks`. |
 | 400 | `credits are added to a running paid plan: buy a plan first` | Buy a plan. |
 | 400 | `your plan's term has ended: renew it, then add credits` | Renew first. |
 | 400 | `your plan is <plan>, not <plan>: reload the page` | Name the plan the account runs. |
 | 400 | `'<name>' credits are not for sale` | Name a paid plan (`free` has no credits for sale). |
 | 403 | `an account API key buys credits only: plans and modules are bought in the dashboard` | A key sent a plan or module body: send credits only, or use a session. |
 | 429 | `too many payment intents` | More than 10 from one key in 10 minutes: wait. |
+
+### Adding quotes
+
+While a paid Quote plan runs, a quotes purchase adds that plan's monthly quotes 1, 2 or 5 times, for the same multiple of its monthly price, paid once. The plan, its rate, its term and its renewal do not change. Added quotes are used after the month's number and stay until they are used, also when the month turns or the plan changes or ends. The free Quote plan has none for sale.
+
+- By card: `POST /v1/billing/checkout` with `{"quotes": "<your paid Quote plan>", "blocks": 2}`; `blocks` is 1, 2 or 5 and defaults to 1.
+- In USDC or USDT: the same `quotes` and `blocks` to `POST /v1/billing/crypto-intent`, with `mint` and `payer` as for a plan.
 
 ### Paying by card or in USDC or USDT
 
@@ -377,6 +384,16 @@ On the dashboard: **Delete account** on the Billing card, which shows step 1's a
 
 Payment and invoice records are kept. A code or link asked for before the delete answers 403 `this account was deleted`. Signing in later with the same email, wallet, Google or X opens a new account with no free credits: its calls that cost credits answer 402 `credits exhausted` until it buys an RPC tier (a Quote plan adds none).
 
+### Partner requests
+
+To reach Carbium about a partnership (an AMM or DEX, a market maker, a business, a wallet, bot or app, a developer, infrastructure, media or an event), send the form of https://carbium.sh/partners by API. Show the user the answers first, and send them only after a yes.
+
+1. `GET /v1/partners` answers `{common, kinds}`. Pick one kind; ask the user what you do not know, never invent an answer. A field with `when` is asked only while `when.field` has one of the answers in `when.is`; `optional_for` lists the kinds that may skip a required field; the choice in `alone` goes with no other.
+2. `POST /v1/partners` with `{"id": "<your own UUID>", "kind": "<kind id>", <the common answers>, "details": {<the kind's own answers>}, "source": "<your tool's name>"}`. A field of type `one` takes a choice's id, `many` a list of ids, `addresses` a list; every other type a text (`date` as `YYYY-MM-DD`, links with `https://`).
+3. Authorize it with an account API key or a session (`Authorization: Bearer`), or with `"pow": {"challenge", "nonce"}` from `GET /v1/signup/challenge`, solved as at sign-up.
+
+**202** `{"id", "reference", "kind"}`: give the user the `reference`; the answer comes by email. **400** names `field` and `reason` and costs nothing: correct it and send again. **429**: 5 requests a day per address or account. After a lost answer send the same body with the same `id`; a changed answer needs a new `id`.
+
 ## Account API keys (run the account by API)
 
 An account API key lets a script or an agent run the account on `https://carbium.sh` without a session: it creates and retires service keys, sets their policies, manages webhooks, reads usage and can add credits (Access, below). It starts with `c_acct_`, is shown once, costs no credits to call, and is refused on every plane of `services.carbium.sh`.
@@ -402,7 +419,7 @@ An account API key lets a script or an agent run the account on `https://carbium
 
 | Call | Needs | Request | Answer |
 |---|---|---|---|
-| `GET /v1/keys` | `keys:read` | none | your service keys, oldest first, revoked ones included: key_id, prefix, name, tier, scope, status, per_method_caps, max_connections, max_inflight, ip_allow, created_at, rotated_at, revoked_at. Never a key's value |
+| `GET /v1/keys` | `keys:read` | none | your service keys, oldest first, revoked ones included: key_id, prefix, name, tier, scope, status, per_method_caps, max_connections, max_inflight, ip_allow, status_reason, created_at, rotated_at, revoked_at. Never a key's value |
 | `POST /v1/keys` | `keys:write` | {name, scope}, both optional: name up to 48 characters, scope a list of rpc, ws, grpc, quote and das (rpc, ws, grpc and das when left out; quote needs the Quote module) | {key_id, prefix, raw_key, name}: the key's value, shown here once and mailed to the account's email address when it has one. 409 at your plan's count of service keys, or for quote without the module |
 | `POST /v1/keys/{id}/rotate` | `keys:write` | none | {prefix, raw_key}: a new value for the same key, mailed like a new key's; the old one is refused at once |
 | `POST /v1/keys/{id}/revoke` | `keys:write` | none | {applied}: true the first time, false on a repeat; every door refuses the key at once, and the first revoke mails a notice |
@@ -417,11 +434,11 @@ An account API key lets a script or an agent run the account on `https://carbium
 | `GET /v1/keys/load` | `usage:read` | none | [{key_id, rps_current, class_rps}]: calls a second over the last 20 s for each live key, in all and per method class |
 | `GET /v1/usage/hourly` | `usage:read` | none; ?from= and ?to= as RFC 3339 times, given together (the last 24 hours when left out; over 7 days is 400), ?key_id= | [{hour, key_id, method_class, calls, credits_charged, errors, resp_bytes}], kept 90 days; the newest hour can be two hours behind. Answers are kept 60 s |
 | `GET /v1/usage/latency` | `usage:read` | none; the same ?from=, ?to= and ?key_id= | [{hour, key_id, method_class, calls, p50_ms, p95_ms, p99_ms}]: milliseconds with up to 3 decimals, kept 90 days. Answers are kept 60 s |
-| `GET /v1/usage/quote` | `usage:read` | none; the same ?from=, ?to=, ?key_id= and ?group=key as GET /v1/usage | {hours_span, hours_known, unknown: [{from, to}], lines: [{method, upstream, calls, failed, refused, failed_by, refused_by, credits_charged, resp_bytes, p50_ms, p99_ms}], peak, plan}: one line per kind of quote, swap, prices and health call; upstream cquote_usd is a quote in USD, swap_gasless a gasless swap, cq1 the old GET quote path, prices_stream the price stream (prices: opens; wsStreamBytes: bytes sent, credits also in WebSocket usage), "" a call stopped before a route. failed is answered but not ok, refused stopped at the door, never both; refusals are counted on a method's "" line (refused null elsewhere), refused_by by reason ({"rate": 3}). failed_by counts failed calls by reason ({"lamports_short": 19}): the code or why error.data gave (where why is pair_unknown and direct_why is below_floor or dust_probe, that direct_why), a word for the error code when it gave none, temporary for any 5xx answer (retry). Calls from before reasons were kept have none, so it can sum to less than failed. With group=key there is one line per day, service key and kind of call, with utc_day and key_id (null: a key rotated or deleted since). p50_ms, p99_ms: ms over answered calls, else null. quote, swap and prices share the plan's rate: peak {rps, at, tried_rps, by_method} is the account's busiest second or null; plan {name, rps}. unknown lists the hours not counted yet; a number is never 0 for not known. A key_id that is not yours is 404. Answers are kept 60 s; with group=key each call reads afresh |
+| `GET /v1/usage/quote` | `usage:read` | none; the same ?from=, ?to=, ?key_id= and ?group=key as GET /v1/usage | {hours_span, hours_known, unknown: [{from, to}], lines: [{method, upstream, calls, failed, refused, failed_by, refused_by, credits_charged, resp_bytes, p50_ms, p99_ms}], peak, plan, month}: one line per kind of quote, swap, prices and health call; upstream cquote_usd is a quote in USD, swap_gasless a gasless swap, cq1 the old GET quote path, prices_stream the price stream (prices: opens; wsStreamBytes: bytes sent, credits also in WebSocket usage), "" a call stopped before a route. failed is answered but not ok, refused stopped at the door, never both; refusals are counted on a method's "" line (refused null elsewhere), refused_by by reason ({"rate": 3}). failed_by counts failed calls by reason ({"lamports_short": 19}): the code or why error.data gave (where why is pair_unknown and direct_why is below_floor or dust_probe, that direct_why), a word for the error code when it gave none, temporary for any 5xx answer (retry). Calls from before reasons were kept have none, so it can sum to less than failed. With group=key there is one line per day, service key and kind of call, with utc_day and key_id (null: a key rotated or deleted since). p50_ms, p99_ms: ms over answered calls, else null. quote, swap and prices share the plan's rate: peak {rps, at, tried_rps, by_method} is the account's busiest second or null; plan {name, rps}. month {used, limit, added_left, resets_at, applies_from} counts this calendar month's quote and prices calls (UTC, all keys, swap calls never) against the plan's number: past it quotes run at 10 a second until resets_at, on the free plan they stop, and new swap calls with them, for each needs a quote; limit null is no number, added_left the added quotes left, used after the number and kept from month to month, applies_from the day a number begins, null once it holds. unknown lists the hours not counted yet; a number is never 0 for not known. A key_id that is not yours is 404. Answers are kept 60 s; with group=key each call reads afresh |
 | `GET /v1/account` | `account:read` | none | {account_id, email, wallet, status, created_at, tier, term, payments}: the plan and its term, and the last 24 payments |
 | `GET /v1/balance` | `account:read` | none | {granted, used, remaining, runway_secs}, in credits; runway_secs is how long the remaining credits last at the last 24 hours' use, in seconds, null with no use in 24 hours or when the use could not be read |
 | `GET /v1/invoices` | `account:read` | none | [{period_start, period_end, granted, used, current}]: credits per month, the running month first |
-| `GET /v1/payments` | `account:read` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits (true for a credits block, which has no months), credits_granted, reference, paid_at |
+| `GET /v1/payments` | `account:read` | none | your payments, newest first, 1,000 at most: id, amount_minor, currency, status, method, tier or module and plan, months, credits (true for a credits block, which has no months), quotes (the quotes a quotes block added, no months either), credits_granted, reference, paid_at |
 | `GET /v1/modules` | `account:read` | none | every module with its plans and what the account holds of it |
 | `GET /v1/billing/crypto-intent/{id}` | `account:read` | none | one on-chain payment of yours and its status: open, paid, held or expired |
 | `POST /v1/modules/{module}` | `modules:write` | {plan}, or {} for the cheapest: a plan with no price (a priced one is 400 "plan '<name>' must be purchased") | the module as the account now holds it; 409 "module not available yet", 429 past the change limit |
@@ -491,6 +508,7 @@ Rates are per account (all its keys share one bucket), in cells per second; ever
 | message | `error.data.reason` |
 |---|---|
 | `rate limit exceeded` | `RATE_LIMITED` |
+| `this month's quotes of your plan are used up: …` (a paid quote plan, `quote` and `prices` only) | `QUOTES_SPENT` |
 | `heavy-class rate limit exceeded` | `HEAVY_CLASS_LIMITED` |
 | `blocking-slot capacity exceeded: <pool> pool`, a lane at capacity (`scan-index lane …`, `DAS lane …`, `quote lane …`, `free quote plan at capacity: …`) or `one getSignaturesForAddress at a time …` | `SLOT_CAP_EXCEEDED` |
 | `overloaded` | `LOAD_SHED` |
@@ -509,6 +527,7 @@ Backoff means: wait the larger of the server's hint (`retry-after-ms`, else `Ret
 | 401 / -32001, 403 / -32001 `IP_NOT_ALLOWED`, WS 401/403, gRPC UNAUTHENTICATED | all | No | Fix or renew the key, add the scope, or call from an allowed address. | Immediately. |
 | 403 / -32050 `module not enabled for this account` | quote, swap, prices, health | No | Add the quote module: `POST https://carbium.sh/v1/modules/quote` `{"plan": "free"}` (a session or a Full control key), or MODULES. | Immediately. |
 | 402 / -32002, WS subscribe `-32002`, gRPC RESOURCE_EXHAUSTED `credits exhausted` / `consumer_credits_exhausted` | RPC, WS, gRPC | No | Buy a plan or upgrade. | Immediately. |
+| 402 / -32002 `FREE_QUOTES_SPENT` | `quote`, `prices` | No | The free quote plan's quotes of this month are used up: wait for the 1st, 00:00 UTC, or take a quote plan. Credits do not help. | Immediately. |
 | 429 / -32005 (every reason in Rate limits), gRPC RESOURCE_EXHAUSTED (rate, or credits loading) | all | Yes | Back off, honouring `retry-after-ms`. Lower concurrency (quote: at most 8 in flight per key). | 4 attempts, then lower your request rate. |
 | 503 / -32011 and other 503s (breaker, upstream down, `cooling down`, `stale`) | RPC, quote, swap, prices | Yes | Back off, honouring `Retry-After`. | 4 attempts. |
 | Network error or timeout, no response | all | Yes | Back off. | 4 attempts. A `sendTransaction` with no response may have landed: check the signature status before sending again. |

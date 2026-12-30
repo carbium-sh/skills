@@ -26,6 +26,8 @@ Any agent that reads `SKILL.md` files, with the `skills` command line:
 npx skills add carbium-sh/skills
 ```
 
+Its last question is whether to go ahead, with No preselected: choose Yes.
+
 Claude Code, from your shell:
 
 ```sh
@@ -66,7 +68,7 @@ Each release is listed at https://github.com/carbium-sh/skills/releases.
 - Grok Build, in the terminal: `grok plugin marketplace update` and then `grok plugin update carbium`.
 - Grok Build desktop app and Cursor: click "Refresh" on the imported repository, or turn on "Enable Auto Refresh".
 - Codex: `codex plugin marketplace upgrade carbium`.
-- The `skills` command line: `npx skills update`.
+- The `skills` command line: `npx skills update`, and Yes when it asks.
 
 ## Layout
 

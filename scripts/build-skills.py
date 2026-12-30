@@ -99,6 +99,7 @@ GUIDES = {
         "splits": {
             "Recipe: quote, swap, check, sign, send, confirm (Node 22.12+, `npm i @solana/web3.js @carbium/sdk`)":
                 "references/quote-and-swap-recipe.md",
+            "`priceSubscribe`": "references/price-stream.md",
             "Quotes over gRPC (Carbon Quotes)": "references/quotes-over-grpc.md",
             "Moving off `GET /cq1/quote`": "references/moving-off-cq1-quote.md",
         },
@@ -128,8 +129,8 @@ GUIDES = {
 # The exact version of every package the skills install or start. An install line in a guide or in EDITS gets
 # these; one that already names a full x.y.z keeps it.
 PINS = {
-    "@carbium/mcp": "0.1.17",
-    "@carbium/sdk": "0.2.13",
+    "@carbium/mcp": "0.1.18",
+    "@carbium/sdk": "0.2.14",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@solana/kit": "8.7.0",
@@ -160,6 +161,9 @@ curl -s --create-dirs -o proto/carbium/quotes/v1/quotes.proto https://carbium.sh
 SKILL=/path/to/this/skill
 cp -r "$SKILL/proto" .
 """),
+        # The price stream has a file of its own here.
+        ("0; needs the quote module, see [Quote and router](https://carbium.sh/skill/quote.md) |",
+         "0; needs the quote module, see `references/price-stream.md` |"),
         ("the file from `proto/`, where the first command put it.", "the contract from the copy of `proto/`."),
         # That part is a file of its own here, so what it finds above it is in another file.
         ("the no-key allowance per IP address at the top of this file, one allowance for both ways.",

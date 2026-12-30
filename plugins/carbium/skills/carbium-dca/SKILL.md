@@ -14,7 +14,7 @@ A DCA buys one token with another in equal parts on a schedule. The API builds e
 | Access | No sign-up and no key |
 | Network | Solana mainnet, real funds |
 | Tokens | Classic SPL tokens, Token-2022 tokens, and SOL at either end |
-| Fees | 5 bps of the whole schedule at opening, nothing between two dollar stablecoins, and 5 bps of each buy ([Fees and deposits](#fees-and-deposits)) |
+| Fees | 5 bps of the whole schedule at opening, nothing between two of six dollar stablecoins, and the router fee of its pair on each buy, 0 to 5 bps ([Fees and deposits](#fees-and-deposits)) |
 
 #### Who can do what
 

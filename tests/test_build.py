@@ -323,7 +323,7 @@ class Declared(unittest.TestCase):
     def test_an_install_line_gets_exact_versions_and_keeps_one_it_has(self):
         error, files = build_with(insert(GUIDE, "## Products", ["`npm i left-pad@1.3.0 ws` and `npx -y @carbium/mcp serve`"]))
         self.assertEqual(error, "")
-        self.assertIn("`npm i left-pad@1.3.0 ws@8.23.4` and `npx -y @carbium/mcp@0.1.17 serve`".encode(), files["SKILL.md"])
+        self.assertIn("`npm i left-pad@1.3.0 ws@8.23.4` and `npx -y @carbium/mcp@0.1.18 serve`".encode(), files["SKILL.md"])
 
     def test_a_new_version_in_pins_needs_no_other_edit_of_the_script(self):
         error, files = build_with(PINS={**build.PINS, "@carbium/sdk": "9.9.9"})

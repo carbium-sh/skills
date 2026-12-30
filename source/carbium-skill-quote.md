@@ -1,13 +1,13 @@
 ---
 name: carbium-solana-api-quote
-description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health, over JSON-RPC or gRPC, return route quotes and unsigned transactions across 31 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
+description: "Use Carbium's quote API and its router at services.carbium.sh: the methods quote, swap, prices and health, over JSON-RPC or gRPC, return route quotes and unsigned transactions across 32 on-chain venue families for your own wallet to sign, with params, errors, the quote plans and a complete quote, sign, send and confirm recipe. Auth, errors and retry for every area: carbium.sh/skill.md."
 ---
 
 Auth, errors, retry and limits that every area shares: https://carbium.sh/skill.md
 
 ## Quote and router (`quote`, `swap`, `prices`, `health`)
 
-The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`, served over gRPC too ([Quotes over gRPC](#quotes-over-grpc-carbon-quotes)). `POST /quote` is not an endpoint, so put the method name in the JSON body. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
+The quote plane uses JSON-RPC 2.0 over HTTPS at `POST https://services.carbium.sh`, on RPC's endpoint with RPC's key carriers, or with no key at 30 calls a minute per IP address. It has four verbs: `quote`, `swap`, `prices` and `health`, served over gRPC too ([Quotes over gRPC](#quotes-over-grpc-carbon-quotes)). `POST /quote` answers the same calls: the method name in the JSON body counts, not the path. `GET /cq1/quote` is the old path: move to `quote` (see Moving off `GET /cq1/quote`).
 
 Rules an agent must follow:
 - Send one quote-plane call per HTTP request. A batch that contains `quote`, `swap` or `prices` is refused whole with HTTP 400 `-32600 "quote is not batchable"`, and each element of the batch gets that error. A batch with `health` gets the same, with `-32602`.
@@ -77,6 +77,7 @@ Wrapped SOL is `So11111111111111111111111111111111111111112`. Use it for SOL at 
 | `cropper` | Cropper |
 | `fluxbeam` | FluxBeam |
 | `dexyos` | DEXYos |
+| `ordr` | ORDR |
 | `sanctum-lst` | Stake pool deposit: into a staked coin's own stake pool, always a route's last leg |
 
 Pin one family with `"dex":"o-whirlpool"` or several with `"dex":["o-whirlpool","r-clmm"]`. The same labels appear in `routePlan[].swapInfo.label`. An unpinned quote searches every family the router serves. The router decides which labels exist: a label it does not serve answers `-32052`, and its `error.data.known_dex` lists the labels it serves.
@@ -112,27 +113,27 @@ Bonding-curve pools:
 Example: 0.01 SOL to USDC.
 
 ```json
-{"srcAmountIn":"10000000","destAmountOut":"1092857","minAmountOut":"1087392","slippageBps":50,"swapMode":"BaseIn",
+{"srcAmountIn":"10000000","destAmountOut":"594941","minAmountOut":"591966","slippageBps":50,"swapMode":"BaseIn",
  "inputMint":"So11111111111111111111111111111111111111112","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
- "routePlan":[{"hop":0,"percent":"100","swapInfo":{"ammKey":"<pool address>","label":"m-dlmm",
+ "routePlan":[{"hop":0,"percent":"100","swapInfo":{"ammKey":"<pool address>","label":"dexyos",
    "inputMint":"So11111111111111111111111111111111111111112","outputMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-   "inAmount":"9995000","outAmount":"1092857"}}],
+   "inAmount":"9998000","outAmount":"594941"}}],
  "quoteId":"4579cc7e1b1ec3ead63e9c1cbbfe8e19",
- "platformFee":{"amount":"5000","feeBps":5,"mint":"So11111111111111111111111111111111111111112"}}
+ "platformFee":{"amount":"2000","feeBps":2,"mint":"So11111111111111111111111111111111111111112"}}
 ```
 
 ### On-chain router fee (`platformFee`)
 
-The router fee is 5 bps (0.05%). Only between two different coins of these six, USDC, USDT, PYUSD, USDG, USD1 and USDS, it is 2 bps (0.02%). It is an on-chain fee inside the transaction your software signs and sends: `platformFee.feeBps` names the rate, and `destAmountOut` is what you receive.
+The router fee goes by the pair. It is 0 between USDC and USDT, either way, and when SOL or USDC buys SPDR (`SPDRqi64yCd5seujmhHs6sdzCkkS5BqgJ4BN3arDDWA`). It is 2 bps (0.02%) between SOL and USDC, either way, and between any other two of these six: USDC, USDT, PYUSD, USDG, USD1 and USDS. Every other pair pays 5 bps (0.05%), selling SPDR included. It is an on-chain fee inside the transaction your software signs and sends: `platformFee.feeBps` names the rate, and `destAmountOut` is what you receive.
 
 | Route | Fee | How the quote shows it |
 |---|---|---|
-| SOL in (`src_mint` = wSOL) | `floor(amount_in × 5 / 10000)` lamports, taken before the route | `srcAmountIn` = `amount_in` (gross). The hop-0 `inAmount` values add up to `amount_in − fee`. Example: 10,000,000 in gives a fee of 5,000 and the leg routes 9,995,000. |
-| SOL out (`dst_mint` = wSOL) | `floor(gross_out × 5 / 10000)` lamports | `destAmountOut` and `minAmountOut` are net of the fee. The last leg's `outAmount` is gross. Example: leg out 9,144,480, fee 4,572, `destAmountOut` 9,139,908. |
-| USDC or USDT out (no wSOL at either end) | `floor(gross_out × feeBps / 10000)` in `dst_mint` | `platformFee.mint` is `dst_mint`; `destAmountOut` and `minAmountOut` are net of the fee. Example: 5 USDC -> USDT at 2 bps, gross 5,003,342, fee 1,000, `destAmountOut` 5,002,342. |
+| SOL in (`src_mint` = wSOL) | `floor(amount_in × feeBps / 10000)` lamports, taken before the route | `srcAmountIn` = `amount_in` (gross). The hop-0 `inAmount` values add up to `amount_in − fee`. Example: 10,000,000 in at 2 bps gives a fee of 2,000 and the leg routes 9,998,000. |
+| SOL out (`dst_mint` = wSOL) | `floor(gross_out × feeBps / 10000)` lamports | `destAmountOut` and `minAmountOut` are net of the fee. The last leg's `outAmount` is gross. Example at 5 bps: leg out 9,144,480, fee 4,572, `destAmountOut` 9,139,908. |
+| USDC or USDT out (no wSOL at either end) | `floor(gross_out × feeBps / 10000)` in `dst_mint` | `platformFee.mint` is `dst_mint`; `destAmountOut` and `minAmountOut` are net of the fee. Example: 5 PYUSD -> USDC at 2 bps, gross 5,000,585, fee 1,000, `destAmountOut` 4,999,585. |
 | Any other token route (no wSOL at either end, destination not USDC or USDT) | `floor(amount_in × feeBps / 10000)` in `src_mint`, taken before the route | `platformFee.mint` is `src_mint`. `srcAmountIn` = `amount_in` (gross); the hop-0 `inAmount` values add up to `amount_in − fee`. |
 
-The fee is 0, and the quote carries no `platformFee`, in two cases: when it rounds down to 0 atoms (a fee base under 2,000 atoms at 5 bps, under 5,000 at 2 bps: `amount_in` when the fee comes off the input, the gross output when it comes off the output), and on a route with no wSOL at either end and a destination other than USDC or USDT, when the input is a Token-2022 mint with a transfer hook program set (an empty hook still pays), frozen by default, or non-transferable. With SOL at either end, or USDC or USDT out, such a token still pays the fee.
+The fee is 0, and the quote carries no `platformFee`, in three cases: when the pair's rate is 0, when it rounds down to 0 atoms (a fee base under 2,000 atoms at 5 bps, under 5,000 at 2 bps: `amount_in` when the fee comes off the input, the gross output when it comes off the output), and on a route with no wSOL at either end and a destination other than USDC or USDT, when the input is a Token-2022 mint with a transfer hook program set (an empty hook still pays), frozen by default, or non-transferable. With SOL at either end, or USDC or USDT out, such a token still pays the fee.
 
 The fee is paid inside the router instruction of the built transaction, at the quoted bps; there is no separate transfer instruction for it. On SOL out, and on USDC or USDT out with no SOL in, it is a share of the output the route actually delivers, so a fill better than the quote pays slightly more than `platformFee.amount` and a worse one (slippage, or a reroute) slightly less.
 
@@ -161,6 +162,8 @@ Send `integrator_fee_bps` with `integrator_fee_account` on `quote`, and the tran
 | 401 | -32001 | `unknown api key` / `api key is not enabled for quote` / other key states (see [Key states](https://carbium.sh/skill/account.md)) | Fix the key. Do not retry. |
 | 403 | -32050 | `module not enabled for this account` | The account lacks the quote module. Add it (see the [retry table](https://carbium.sh/skill/account.md)). Do not retry until it is added. |
 | 429 | -32005 | `rate limit exceeded` | Over your rate. A call that fits within 1 s waits and is served instead of getting this. Wait `retry-after-ms` (or `Retry-After`), then retry. |
+| 429 | -32005 | `this month's quotes of your plan are used up: …` (`QUOTES_SPENT`) | A paid quote plan past its month's number: `quote` and `prices` run at 10 a second until the 1st of the next month, 00:00 UTC. `swap` is not counted and not slowed, but each new one needs a quote, so up to 10 new ones a second. Wait `retry-after-ms`, then retry; add quotes or take a larger plan for the full rate now. |
+| 402 | -32002 | `this month's quotes of the free plan are used up: …` (`FREE_QUOTES_SPENT`) | The free quote plan's number is used: `quote` and `prices` stop until the 1st of the next month, 00:00 UTC. A `swap` with a quote you still hold is built; a new one needs a quote. Do not retry; take a quote plan. |
 | 429 | -32005 | `quote lane capacity exceeded: quote_lane` | More than 8 quote-plane calls were in flight on this key and none finished within 3 s. Lower your concurrency, wait `retry-after-ms` (100), then retry. |
 | 429 | -32005 | `free tier limit for your network reached: …` / `free tier at capacity on this node: …` / `free quote plan at capacity: …` | Free quote plan only. Wait `Retry-After`, or buy a plan. Free keys on one network share 20 req/s (/24, /56 on IPv6). |
 | 200 | -32051 | `no route` | No path for this pair and size. `error.data` = `{reason, why, direct_why?, message?, srcAmountUsd?, usdUnavailable?}`; act on `why` (table below). `message`: the router's reason, for logs. |
@@ -250,7 +253,7 @@ As a string, a gasless swap to SOL, paid back from the SOL out:
 - Only on a quote to SOL without `txVersion: 1`, `swapTag: 1`, `maxAccounts`, an integrator fee or a `dex: "xmm"` pin (else `gasless_unsupported`; a quote with an xMM leg is built from a fresh route without it). The payer must be on Carbium's list (else `gasless_payer_unlisted`).
 - Instruction 2 (from 0) is the payer's advance, if any, and the last instruction repays it from your SOL out.
 - Sign only when both checks in `@carbium/sdk` 0.2.11 or later, given `feePayer`, return no reason. They hold: payer at key 0 and you at key 1, both writable, no other signer; the payer named only in the advance and the last-instruction repayment, the router just before it; your token-account creates paid and owned by you; one compute-unit limit; a repayment of at most the advance plus 10,000 lamports and the priority fee; and every check of a plain build.
-- In the recipe's `swap`, add `fee_payer` to the call and `feePayer` to `check`, then `tx.sign([payer, wallet])`.
+- In the recipe's `swap`, add `fee_payer` to the call and `feePayer` to `check`, then `await tx.sign([payer, wallet])`.
 
 As `{"key": "<your payer>", "repaid": false}`, your app pays for its user, on any pair:
 - The user needs no SOL, or on a swap from SOL only the SOL being sold. The payer is any key of yours but `user_pubkey`. `txVersion: 1`, `swapTag: 1`, `maxAccounts` and an integrator fee work as on any swap, and that fee may go to the payer.
@@ -268,7 +271,7 @@ As `{"key": "<your payer>", "repaid": false}`, your app pays for its user, on an
 3. Confirm by polling `getSignatureStatuses([[sig]])` until `confirmationStatus` is `confirmed` or `finalized`, or until `err` is non-null. Alternatively, subscribe with `signatureSubscribe` over WSS (one notification, then the subscription closes). For full detail, call `getTransaction(sig, {"encoding":"base64","maxSupportedTransactionVersion":1,"commitment":"confirmed"})`.
 4. Expiry: while you are not confirmed, read `getBlockHeight({commitment:"confirmed"})`. Once it is above `lastValidBlockHeight`, make one last status check with `searchTransactionHistory:true`. If the transaction still has not landed, it never will. **Quote again**; do not re-sign the old message.
 5. Resending the *same signed bytes* before expiry is safe because it has the same signature and cannot execute twice. Never re-sign a rebuilt transaction while the first one might still land.
-6. On-chain failure `{"InstructionError":[i,{"Custom":6004}]}` is the router's own error: the output was under the slippage floor (the price moved). Quote again, and widen `slippage_bps` only if you mean to. Any other `Custom` code comes from the venue program the route calls: quote again and resend. On insufficient funds, stop and fund the wallet.
+6. On-chain failure `{"InstructionError":[i,{"Custom":6004}]}` is the router's own error: the output was under the slippage floor (the price moved). Quote again, and widen `slippage_bps` only if you mean to. Any other `Custom` code belongs to the program named in the first log line `Program <id> failed`, the router or a venue it calls, and https://carbium.sh/docs/errors/programs.md says what it means: quote again and resend. On insufficient funds, stop and fund the wallet.
 
 ### Adding a tip or an instruction of your own
 
@@ -358,16 +361,19 @@ There are no params. The result is `{ok, quoteUpstream, canBuild, families[], po
 
 ### Quote plans and what counts
 
-Each `quote`, `swap` and `prices` call is one quote (60 cells) against the account's quote plan. The plan is shared by all the account's keys and is the same at every subscription tier.
+Each `quote`, `swap` and `prices` call spends 60 cells of the quote plan's rate. Each `quote` and `prices` call that is not refused also counts as one of the month's quotes; `swap` and `health` calls do not. The plan is shared by all the account's keys and is the same at every subscription tier.
 
-| Quote plan | Price | Quotes per account (burst: one second of it) |
-|---|---|---|
-| FREE | $0 | 10 / s |
-| STARTER | $7 | 50 / s |
-| PRO | $28 | 150 / s |
-| ELITE | $104 | 500 / s |
+| Quote plan | Price | Calls per account, up to (burst: one second of it) | Quotes a month |
+|---|---|---|---|
+| FREE | $0 | 10 / s | 1.3 million |
+| STARTER | $7 | 50 / s | 10 million |
+| PRO | $28 | 150 / s | 40 million |
+| ELITE | $104 | 500 / s | 150 million |
 
 - Prices are a month, in US dollars; `GET /v1/plans` lists the same in `quote[]`.
+- The rate is the plan's highest speed, on capacity all customers share.
+- **Quotes a month** are counted by calendar month in UTC. Past the number, `quote` and `prices` of a paid plan run at up to 10 a second until the month turns, quotes are added or a larger plan is bought. On the Free plan, which is there to try and test, they get HTTP 402 (`FREE_QUOTES_SPENT`) until the month turns or a plan is bought: stop, do not retry. A `swap` needs a quote less than 30 s old, so no new one can start either. On a paid plan `swap` keeps the plan's rate, each with a quote of its own. Every plan's number starts on 1 January 2027.
+- **More quotes** can be added to a running paid quote plan (Adding quotes in [account.md](https://carbium.sh/skill/account.md)). They are used after the month's number and stay until they are used. Nothing is bought by itself.
 - Concurrency: at most **8 quote-plane calls in flight per key**.
 - Free quote plan: the free budgets in the free-tier 429 row of `quote`: errors also apply; a paid quote plan has none.
 - Quote-plane calls cost **0 credits**; the plan is the meter, so they are answered even when the account's credits are spent. The exception is the live price stream, `priceSubscribe`: free to open, 20 credits per MiB sent. The `sendTransaction`, `getSignatureStatuses` and `getBlockHeight` calls, and the check's `simulateTransaction` (1 credit, one in flight per key), are ordinary RPC and spend credits and RPC rate.
@@ -508,7 +514,7 @@ try {
 } catch (e) {
   if (e.code === -32051) console.log("no route:", e.data?.why);           // see the why table
   else if (e.code === -32098) console.log("token gate:", e.data);         // hold gate_min of gate_mint
-  else if (e.http === 402) console.log("credits exhausted: buy a plan or upgrade");
+  else if (e.http === 402) console.log(e.data?.reason === "FREE_QUOTES_SPENT" ? "this month's free quotes are used up: take a quote plan" : "credits exhausted: buy a plan or upgrade");
   else if (e.http === 401 || e.http === 403) console.log("key/scope/module:", e.message);
   else throw e;
 }
@@ -588,7 +594,7 @@ A refusal is a gRPC status with JSON-RPC's `error.message` as its text. Its deta
 | `UNAUTHENTICATED` | 401 `-32001` | The key is wrong or revoked, or lacks the QUOTE scope. Fix the key. |
 | `PERMISSION_DENIED` | 403 `-32001`, `-32050` | The key's IP allowlist does not hold this address, or the account lacks the quote module. |
 | `NOT_FOUND` | 200 `-32051`, `-32054` | No route, or no live pool. Act on `why`. |
-| `FAILED_PRECONDITION` | 200 `-32053`, `-32055`, `-32065`, `-32098`, `-32099`, and `-32093` with a final code | Nothing to wait for: act on `code` and `reason` (another amount, account cap or wallet), or stop. |
+| `FAILED_PRECONDITION` | 200 `-32053`, `-32055`, `-32065`, `-32098`, `-32099`, and `-32093` with a final code; 402 `-32002` | Nothing to wait for: act on `code` and `reason` (another amount, account cap or wallet), or stop. `FREE_QUOTES_SPENT`: take a quote plan. |
 | `ABORTED` | 400 `-32074`, `-32095`; 200 `-32081` … `-32083`, `-32096`, and `-32093` with any other code; 503 `-32056`, `-32058` … `-32064`, `-32066` … `-32073`, `-32075` … `-32080` | This quote is over. Ask for a new quote and call `Swap` with its `quote_id`. Never send the same `quote_id` again. |
 | `UNAVAILABLE` | 503 `-32005`, `-32011`, `-32057`, `-32084` … `-32094`, `-32097` | Wait as told, then send the call again. A `Swap` whose quote is over 30 s old needs a new quote. |
 | `RESOURCE_EXHAUSTED` | 429 `-32005` | Over a rate or a concurrency limit. Wait as told, and lower your rate. |
