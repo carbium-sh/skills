@@ -129,8 +129,11 @@ GUIDES = {
 # The exact version of every package the skills install or start. An install line in a guide or in EDITS gets
 # these; one that already names a full x.y.z keeps it.
 PINS = {
+    "@bufbuild/protobuf": "2.17.0",
     "@carbium/mcp": "0.1.20",
     "@carbium/sdk": "0.2.16",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-node": "2.4.2",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@solana/kit": "8.7.0",
@@ -181,6 +184,13 @@ cp -r "$SKILL/proto" .
         ("cmd/protoc-gen-go-grpc@latest", "cmd/protoc-gen-go-grpc@v1.6.2"),
         ("go mod tidy   # once main.go is there",
          "go get google.golang.org/grpc@v1.85.0 google.golang.org/protobuf@v1.36.12\ngo mod tidy   # once main.go is there"),
+        # The SDKs over gRPC: the import stands here in place of the link to the SDK's page. Raise the three versions with each release.
+        ("| [TypeScript](https://carbium.sh/sdk/typescript#typescript-quotes-grpc), Node only | `npm install @connectrpc/connect@^2.4.2 @connectrpc/connect-node@^2.4.2 @bufbuild/protobuf@^2.17.0` | `createCarbium({ apiKey, fetch: carbonQuotes() })` |",
+         "| TypeScript, Node only | `npm install @connectrpc/connect @connectrpc/connect-node @bufbuild/protobuf` | `createCarbium({ apiKey, fetch: carbonQuotes() })`, with `carbonQuotes` from `@carbium/sdk/quotes` |"),
+        ("| [Python](https://carbium.sh/sdk/python#python-quotes-grpc) | `pip install 'carbium[quotes]'` | `Carbium(os.environ.get(\"CARBIUM_KEY\"), http_client=http)`, with `http` from `carbon_quotes()` |",
+         "| Python | `pip install 'carbium[quotes]==0.2.13'` | `Carbium(os.environ.get(\"CARBIUM_KEY\"), http_client=http)` inside `with carbon_quotes() as http:`, with `carbon_quotes` from `carbium.quotes` |"),
+        ("| [Rust](https://carbium.sh/sdk/rust#rust-quotes-grpc) | `cargo add carbium --features quotes` |", "| Rust | `cargo add carbium@0.2.14 --features quotes` |"),
+        ("| [Go](https://carbium.sh/sdk/go#go-quotes-grpc) | `go get github.com/carbium-sh/carbium-go/quotes` |", "| Go | `go get github.com/carbium-sh/carbium-go/quotes@v0.1.0` |"),
     ],
     "carbium-dca": [
         # The prompt and the install command fetch the live guide; the reader already has this skill.
