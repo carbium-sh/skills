@@ -129,8 +129,8 @@ GUIDES = {
 # The exact version of every package the skills install or start. An install line in a guide or in EDITS gets
 # these; one that already names a full x.y.z keeps it.
 PINS = {
-    "@carbium/mcp": "0.1.19",
-    "@carbium/sdk": "0.2.15",
+    "@carbium/mcp": "0.1.20",
+    "@carbium/sdk": "0.2.16",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@solana/kit": "8.7.0",

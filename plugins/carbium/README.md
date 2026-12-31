@@ -1,5 +1,7 @@
 # Carbium for Grok Build
 
+The guide in your language: [Español](https://carbium.sh/es/sdk/plugins) · [日本語](https://carbium.sh/ja/sdk/plugins) · [Português](https://carbium.sh/pt/sdk/plugins) · [한국어](https://carbium.sh/ko/sdk/plugins) · [简体中文](https://carbium.sh/zh/sdk/plugins) · [Bahasa Indonesia](https://carbium.sh/id/sdk/plugins) · [Deutsch](https://carbium.sh/de/sdk/plugins) · [Français](https://carbium.sh/fr/sdk/plugins) · [Italiano](https://carbium.sh/it/sdk/plugins)
+
 Solana mainnet for your coding agent, from [Carbium](https://carbium.sh). The plugin holds two skills and one MCP
 server.
 
