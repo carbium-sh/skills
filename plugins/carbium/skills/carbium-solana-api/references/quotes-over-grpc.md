@@ -19,8 +19,8 @@ With a Carbium SDK you need no `.proto` file. Install the gRPC part, import it w
 | SDK | Install | The client |
 |---|---|---|
 | TypeScript, Node only | `npm install @connectrpc/connect@2.4.2 @connectrpc/connect-node@2.4.2 @bufbuild/protobuf@2.17.0` | `createCarbium({ apiKey, fetch: carbonQuotes() })`, with `carbonQuotes` from `@carbium/sdk/quotes` |
-| Python | `pip install 'carbium[quotes]==0.2.13'` | `Carbium(os.environ.get("CARBIUM_KEY"), http_client=http)` inside `with carbon_quotes() as http:`, with `carbon_quotes` from `carbium.quotes` |
-| Rust | `cargo add carbium@0.2.14 --features quotes` | `Carbium::new(ClientOptions::default())?.with_carbon_quotes()?` |
+| Python | `pip install 'carbium[quotes]==0.2.14'` | `Carbium(os.environ.get("CARBIUM_KEY"), http_client=http)` inside `with carbon_quotes() as http:`, with `carbon_quotes` from `carbium.quotes` |
+| Rust | `cargo add carbium@0.2.15 --features quotes` | `Carbium::new(ClientOptions::default())?.with_carbon_quotes()?` |
 | Go | `go get github.com/carbium-sh/carbium-go/quotes@v0.1.0` | `carbium.NewClient(os.Getenv("CARBIUM_KEY"), &carbium.Options{HTTPClient: quotes.HTTPClient()})` |
 
 The SDKs connect to `services.carbium.sh` on port 443. To make a client of your own, go on here.
@@ -83,7 +83,7 @@ The transaction is the one JSON-RPC builds, and the rules of "Signing, sending a
 
 Each program quotes 0.01 SOL to USDC and builds the swap for the address in `WALLET`. It signs and sends nothing. The key comes from `CARBIUM_KEY`, and the contract from the copy of `proto/`.
 
-Node.js (`npm i @grpc/grpc-js@1.14.7 @grpc/proto-loader@0.8.1 protobufjs@8.8.1 @carbium/sdk@0.2.16`):
+Node.js (`npm i @grpc/grpc-js@1.14.7 @grpc/proto-loader@0.8.1 protobufjs@8.8.1 @carbium/sdk@0.2.17`):
 
 ```js
 // quotes.mjs

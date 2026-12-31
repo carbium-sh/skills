@@ -130,8 +130,8 @@ GUIDES = {
 # these; one that already names a full x.y.z keeps it.
 PINS = {
     "@bufbuild/protobuf": "2.17.0",
-    "@carbium/mcp": "0.1.20",
-    "@carbium/sdk": "0.2.16",
+    "@carbium/mcp": "0.1.21",
+    "@carbium/sdk": "0.2.17",
     "@connectrpc/connect": "2.4.2",
     "@connectrpc/connect-node": "2.4.2",
     "@grpc/grpc-js": "1.14.7",
@@ -188,8 +188,8 @@ cp -r "$SKILL/proto" .
         ("| [TypeScript](https://carbium.sh/sdk/typescript#typescript-quotes-grpc), Node only | `npm install @connectrpc/connect@^2.4.2 @connectrpc/connect-node@^2.4.2 @bufbuild/protobuf@^2.17.0` | `createCarbium({ apiKey, fetch: carbonQuotes() })` |",
          "| TypeScript, Node only | `npm install @connectrpc/connect @connectrpc/connect-node @bufbuild/protobuf` | `createCarbium({ apiKey, fetch: carbonQuotes() })`, with `carbonQuotes` from `@carbium/sdk/quotes` |"),
         ("| [Python](https://carbium.sh/sdk/python#python-quotes-grpc) | `pip install 'carbium[quotes]'` | `Carbium(os.environ.get(\"CARBIUM_KEY\"), http_client=http)`, with `http` from `carbon_quotes()` |",
-         "| Python | `pip install 'carbium[quotes]==0.2.13'` | `Carbium(os.environ.get(\"CARBIUM_KEY\"), http_client=http)` inside `with carbon_quotes() as http:`, with `carbon_quotes` from `carbium.quotes` |"),
-        ("| [Rust](https://carbium.sh/sdk/rust#rust-quotes-grpc) | `cargo add carbium --features quotes` |", "| Rust | `cargo add carbium@0.2.14 --features quotes` |"),
+         "| Python | `pip install 'carbium[quotes]==0.2.14'` | `Carbium(os.environ.get(\"CARBIUM_KEY\"), http_client=http)` inside `with carbon_quotes() as http:`, with `carbon_quotes` from `carbium.quotes` |"),
+        ("| [Rust](https://carbium.sh/sdk/rust#rust-quotes-grpc) | `cargo add carbium --features quotes` |", "| Rust | `cargo add carbium@0.2.15 --features quotes` |"),
         ("| [Go](https://carbium.sh/sdk/go#go-quotes-grpc) | `go get github.com/carbium-sh/carbium-go/quotes` |", "| Go | `go get github.com/carbium-sh/carbium-go/quotes@v0.1.0` |"),
     ],
     "carbium-dca": [
